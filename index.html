@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do plantio à embalagem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --floresta:#0E3B24;
+    --verde:#1F7A3E;
+    --broto:#7CC24A;
+    --kraft:#B88A4E;
+    --papel:#EEF3EA;
+    --tinta:#0A2618;
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --spring:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"Bricolage Grotesque",system-ui,sans-serif;
+    background:var(--papel);color:var(--tinta);
+    font-size:1.0625rem;line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  :focus-visible{outline:3px solid var(--broto);outline-offset:3px;border-radius:6px}
+  a{color:inherit}
+
+  /* ---------- Topo ---------- */
+  .topo{
+    position:sticky;top:0;z-index:10;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:1rem clamp(1.25rem,4vw,3rem);
+    background:rgba(14,59,36,.92);backdrop-filter:blur(8px);color:var(--papel);
+  }
+  .marca{display:flex;gap:.6rem;align-items:center;font-weight:800;font-size:1.1rem;text-decoration:none}
+  .marca svg{width:28px;height:28px}
+  .topo nav{display:flex;gap:1.5rem}
+  .topo nav a{text-decoration:none;opacity:.8;position:relative;transition:opacity .2s}
+  .topo nav a::after{
+    content:"";position:absolute;left:0;bottom:-4px;height:2px;width:100%;
+    background:var(--broto);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ease);
+  }
+  .topo nav a:hover{opacity:1}
+  .topo nav a:hover::after{transform:scaleX(1)}
+
+  /* ---------- Hero ---------- */
+  .hero{
+    background:var(--floresta);color:var(--papel);
+    display:grid;grid-template-columns:1.05fr 1fr;align-items:center;gap:2rem;
+    padding:clamp(3rem,8vw,6rem) clamp(1.25rem,4vw,3rem) clamp(4rem,9vw,7rem);
+    overflow:hidden;position:relative;
+  }
+  .hero h1{
+    font-size:clamp(2.6rem,6.4vw,5.4rem);line-height:.95;font-weight:800;letter-spacing:-.03em;
+    max-width:11ch;
+  }
+  .hero p{margin-top:1.5rem;max-width:38ch;font-size:1.2rem;color:#CFE3D2}
+  .acoes{margin-top:2.2rem;display:flex;gap:.9rem;flex-wrap:wrap}
+
+  .btn{
+    font:inherit;font-weight:600;cursor:pointer;border:0;
+    padding:.95rem 1.5rem;border-radius:999px;
+    display:inline-flex;align-items:center;gap:.55rem;text-decoration:none;
+    transition:transform .25s var(--spring),background .2s,box-shadow .25s;
+  }
+  .btn:active{transform:scale(.95)}
+  .btn-cheio{background:var(--broto);color:var(--tinta);box-shadow:0 0 0 0 rgba(124,194,74,.5)}
+  .btn-cheio:hover{transform:translateY(-2px);box-shadow:0 10px 24px -8px rgba(124,194,74,.7)}
+  .btn-linha{background:transparent;color:var(--papel);box-shadow:inset 0 0 0 2px rgba(238,243,234,.35)}
+  .btn-linha:hover{box-shadow:inset 0 0 0 2px var(--papel)}
+  .btn .seta{display:inline-block;transition:transform .3s var(--spring)}
+  .btn:hover .seta{transform:translateY(3px)}
+
+  /* Anéis do tronco */
+  .tronco{width:100%;max-width:520px;justify-self:center;aspect-ratio:1;position:relative}
+  .tronco svg{width:100%;height:100%;overflow:visible}
+  .anel{
+    fill:none;stroke:var(--broto);stroke-linecap:round;
+    stroke-dasharray:var(--len);stroke-dashoffset:var(--len);
+    animation:desenha 1.6s var(--ease) forwards;animation-delay:var(--d);
+  }
+  .anel.kraft{stroke:var(--kraft)}
+  @keyframes desenha{to{stroke-dashoffset:0}}
+  .tronco g{transition:transform .6s var(--ease)}
+  .idade{
+    position:absolute;right:4%;bottom:6%;
+    background:var(--papel);color:var(--tinta);border-radius:14px;
+    padding:.7rem 1rem;font-size:.9rem;line-height:1.2;
+    opacity:0;transform:translateY(10px);animation:surge .6s var(--ease) 2.4s forwards;
+  }
+  .idade strong{display:block;font-size:1.6rem;font-weight:800}
+  @keyframes surge{to{opacity:1;transform:none}}
+
+  /* ---------- Seções ---------- */
+  section.bloco{padding:clamp(3.5rem,8vw,6rem) clamp(1.25rem,4vw,3rem);max-width:1180px;margin:0 auto}
+  h2{font-size:clamp(1.9rem,3.8vw,2.9rem);line-height:1.05;letter-spacing:-.02em;font-weight:800;max-width:20ch}
+  .intro{margin-top:.8rem;max-width:56ch;color:#365443}
+
+  /* Ciclo (sequência real) */
+  .ciclo{margin-top:2.5rem;display:grid;grid-template-columns:280px 1fr;gap:2rem;align-items:start}
+  .passos{list-style:none;display:flex;flex-direction:column;gap:.35rem;position:relative}
+  .passos button{
+    width:100%;text-align:left;font:inherit;cursor:pointer;border:0;background:transparent;color:var(--tinta);
+    display:flex;gap:.9rem;align-items:center;padding:.75rem .9rem;border-radius:12px;
+    transition:background .25s,color .25s;
+  }
+  .passos button:hover{background:rgba(31,122,62,.08)}
+  .passos .num{
+    width:2rem;height:2rem;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-weight:800;font-size:.9rem;border:2px solid var(--verde);color:var(--verde);
+    transition:background .3s,color .3s,transform .35s var(--spring);
+  }
+  .passos button[aria-selected="true"]{background:var(--verde);color:var(--papel)}
+  .passos button[aria-selected="true"] .num{background:var(--papel);border-color:var(--papel);color:var(--verde);transform:scale(1.12)}
+  .painel{
+    background:#fff;border-radius:22px;padding:clamp(1.5rem,3vw,2.5rem);min-height:300px;
+    border:1px solid #D6E2D3;position:relative;overflow:hidden;
+  }
+  .painel .ilu{width:84px;height:84px;margin-bottom:1rem}
+  .painel h3{font-size:1.6rem;font-weight:800;letter-spacing:-.01em}
+  .painel p{margin-top:.6rem;max-width:52ch;color:#365443}
+  .painel .trilho{position:absolute;left:0;bottom:0;height:5px;background:var(--broto);transition:width .6s var(--ease)}
+  .painel .conteudo.troca,.mat-texto.troca{animation:troca .45s var(--ease)}
+  @keyframes troca{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  .navpassos{margin-top:1.5rem;display:flex;gap:.6rem}
+  .navpassos .btn{padding:.65rem 1.1rem;background:var(--papel);color:var(--tinta)}
+  .navpassos .btn:hover{background:#DCE8D7}
+  .navpassos .btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+  /* Materiais */
+  .materiais{background:var(--verde);color:var(--papel)}
+  .materiais .intro{color:#D6ECD9}
+  .seletor{
+    margin-top:2rem;display:inline-flex;padding:5px;border-radius:999px;background:rgba(0,0,0,.18);position:relative;
+  }
+  .seletor button{
+    font:inherit;font-weight:600;border:0;background:transparent;color:var(--papel);cursor:pointer;
+    padding:.6rem 1.2rem;border-radius:999px;position:relative;z-index:1;transition:color .3s;
+  }
+  .seletor button[aria-pressed="true"]{color:var(--tinta)}
+  .pilula{position:absolute;top:5px;bottom:5px;left:5px;border-radius:999px;background:var(--papel);transition:transform .45s var(--spring),width .45s var(--spring)}
+  .mat{margin-top:2rem;display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:center}
+  .mat-texto h3{font-size:2rem;font-weight:800;letter-spacing:-.02em}
+  .mat-texto p{margin-top:.6rem;max-width:44ch;color:#E3F1E4}
+  .mat-texto ul{margin-top:1rem;list-style:none;display:flex;flex-wrap:wrap;gap:.5rem}
+  .mat-texto li{padding:.35rem .8rem;border-radius:999px;background:rgba(238,243,234,.14);font-size:.95rem}
+  .caixa-wrap{display:grid;place-items:center;min-height:260px}
+  .caixa{width:min(280px,70%);transition:transform .6s var(--spring)}
+  .caixa:hover{transform:rotate(-4deg) scale(1.04)}
+  .caixa .tampa{transform-origin:50% 38%;transition:transform .5s var(--spring)}
+  .caixa:hover .tampa{transform:translateY(-10px) rotate(-6deg)}
+  .caixa path,.caixa rect{transition:fill .5s var(--ease)}
+
+  /* Contato */
+  .contato{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start}
+  form{background:#fff;border:1px solid #D6E2D3;border-radius:22px;padding:2rem;display:flex;flex-direction:column;gap:1.1rem}
+  label{font-weight:600;font-size:.95rem;display:block;margin-bottom:.35rem}
+  .campo{position:relative}
+  input,select{
+    width:100%;font:inherit;padding:.85rem 1rem;border-radius:12px;border:2px solid #CADBC6;background:var(--papel);color:var(--tinta);
+    transition:border-color .2s,box-shadow .2s,background .2s;
+  }
+  input:focus,select:focus{outline:none;border-color:var(--verde);box-shadow:0 0 0 4px rgba(31,122,62,.15);background:#fff}
+  .campo.erro input{border-color:#B3261E;animation:treme .35s}
+  .campo.ok input{border-color:var(--broto)}
+  @keyframes treme{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  .msg{font-size:.88rem;color:#B3261E;min-height:1.2em;margin-top:.3rem}
+  .enviar{align-self:flex-start;background:var(--floresta);color:var(--papel);position:relative;min-width:190px;justify-content:center}
+  .enviar:hover{background:var(--verde)}
+  .enviar .giro{width:18px;height:18px;border:2px solid rgba(238,243,234,.35);border-top-color:var(--papel);border-radius:50%;display:none;animation:gira .7s linear infinite}
+  .enviar.carregando .giro{display:inline-block}
+  .enviar.carregando .rotulo{opacity:.7}
+  @keyframes gira{to{transform:rotate(360deg)}}
+  .sucesso{display:none;align-items:center;gap:.8rem;padding:1rem;border-radius:14px;background:#E3F2DA;color:var(--floresta);font-weight:600}
+  .sucesso.mostra{display:flex;animation:surge .5s var(--ease) forwards;opacity:0;transform:translateY(10px)}
+  .sucesso svg path{stroke-dasharray:30;stroke-dashoffset:30;animation:desenha .5s .2s var(--ease) forwards}
+
+  /* Folha "salvar" */
+  .salvar{
+    margin-top:1.5rem;display:inline-flex;align-items:center;gap:.6rem;font:inherit;font-weight:600;cursor:pointer;
+    border:2px solid #CADBC6;background:transparent;border-radius:999px;padding:.55rem 1rem .55rem .7rem;color:var(--tinta);
+    transition:border-color .2s,background .2s;
+  }
+  .salvar svg{width:24px;height:24px;transition:transform .45s var(--spring)}
+  .salvar svg path{fill:transparent;stroke:var(--verde);stroke-width:2;transition:fill .3s}
+  .salvar[aria-pressed="true"]{border-color:var(--verde);background:rgba(124,194,74,.18)}
+  .salvar[aria-pressed="true"] svg{transform:rotate(-20deg) scale(1.2)}
+  .salvar[aria-pressed="true"] svg path{fill:var(--broto)}
+
+  footer{background:var(--tinta);color:#9FBBA8;padding:2rem clamp(1.25rem,4vw,3rem);font-size:.92rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:1rem}
+
+  /* Toast */
+  .toast{
+    position:fixed;left:50%;bottom:24px;transform:translate(-50%,140%);
+    background:var(--floresta);color:var(--papel);padding:.85rem 1.2rem;border-radius:14px;
+    display:flex;gap:.6rem;align-items:center;box-shadow:0 14px 30px -10px rgba(10,38,24,.6);
+    transition:transform .45s var(--spring),visibility 0s .45s;visibility:hidden;z-index:20;
+  }
+  .toast.on{transform:translate(-50%,0);visibility:visible;transition:transform .45s var(--spring)}
+  .toast i{width:10px;height:10px;border-radius:50%;background:var(--broto)}
+
+  @media (max-width:860px){
+    .hero,.ciclo,.mat,.contato{grid-template-columns:1fr}
+    .tronco{max-width:340px}
+    .passos{flex-direction:row;overflow-x:auto;padding-bottom:.4rem}
+    .passos button{white-space:nowrap}
+    .topo nav{display:none}
+    .seletor button{padding:.55rem .8rem;font-size:.95rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <a class="marca" href="#">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C9 9 7 15 9.5 21c1.4 3.4 4 5.5 6.5 8 2.5-2.5 5.1-4.6 6.5-8C25 15 23 9 16 3Z" fill="#7CC24A"/><path d="M16 9v20" stroke="#0E3B24" stroke-width="2"/></svg>
+    Ciclo Verde
+  </a>
+  <nav aria-label="Seções">
+    <a href="#ciclo">Ciclo</a>
+    <a href="#materiais">Materiais</a>
+    <a href="#contato">Contato</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <h1>Da floresta plantada à caixa na sua porta.</h1>
+      <p>Papel e embalagem feitos de fibra renovável, que volta para a reciclagem e começa de novo.</p>
+      <div class="acoes">
+        <a class="btn btn-cheio" href="#ciclo">Ver o ciclo <span class="seta" aria-hidden="true">↓</span></a>
+        <a class="btn btn-linha" href="#contato">Falar com a equipe</a>
+      </div>
+    </div>
+    <div class="tronco" id="tronco" aria-hidden="true">
+      <svg viewBox="-200 -200 400 400" id="aneis"><g id="grupo"></g></svg>
+      <div class="idade"><strong id="contador">0</strong>anéis de crescimento</div>
+    </div>
+  </section>
+
+  <section class="bloco" id="ciclo">
+    <h2>Seis etapas, um ciclo que se fecha</h2>
+    <p class="intro">Escolha uma etapa para ver o que acontece nela. Use as setas do teclado para navegar.</p>
+
+    <div class="ciclo">
+      <ol class="passos" role="tablist" aria-label="Etapas do ciclo" id="passos"></ol>
+      <div class="painel" role="tabpanel" id="painel" tabindex="0">
+        <div class="conteudo" id="conteudo"></div>
+        <div class="navpassos">
+          <button class="btn" id="ant" type="button">Anterior</button>
+          <button class="btn" id="prox" type="button">Próxima etapa</button>
+        </div>
+        <span class="trilho" id="trilho"></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="materiais" id="materiais">
+    <section class="bloco">
+      <h2>Um material para cada uso</h2>
+      <p class="intro">Troque o material para ver onde ele entra.</p>
+
+      <div class="seletor" role="group" aria-label="Materiais" id="seletor">
+        <span class="pilula" id="pilula"></span>
+        <button type="button" aria-pressed="true" data-m="0">Papelão ondulado</button>
+        <button type="button" aria-pressed="false" data-m="1">Papel kraft</button>
+        <button type="button" aria-pressed="false" data-m="2">Cartão</button>
+      </div>
+
+      <div class="mat">
+        <div class="mat-texto" id="matTexto"></div>
+        <div class="caixa-wrap">
+          <svg class="caixa" viewBox="0 0 200 180" aria-hidden="true">
+            <rect id="cx-frente" x="30" y="70" width="140" height="95" rx="6" fill="#B88A4E"/>
+            <path id="cx-lado" d="M30 70 L100 50 L170 70 L100 90 Z" fill="#CFA56D"/>
+            <g class="tampa"><path id="cx-tampa" d="M30 70 L100 50 L100 30 L30 50 Z" fill="#D9B47F"/></g>
+            <path d="M100 90 V165" stroke="#0E3B24" stroke-opacity=".25" stroke-width="2"/>
+            <path d="M60 120h30M60 132h20" stroke="#0E3B24" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="bloco contato" id="contato">
+    <div>
+      <h2>Quer embalagem de fibra renovável no seu negócio?</h2>
+      <p class="intro">Deixe seu contato e o segmento da empresa. A equipe comercial responde em até dois dias úteis.</p>
+      <button class="salvar" type="button" aria-pressed="false" id="salvar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C7 6 5.5 10.5 7.2 15c1 2.6 3 4.2 4.8 6 1.8-1.8 3.8-3.4 4.8-6C18.5 10.5 17 6 12 2Z"/></svg>
+        <span id="salvarTxt">Salvar para depois</span>
+      </button>
+    </div>
+
+    <form id="form" novalidate>
+      <div class="campo">
+        <label for="nome">Nome</label>
+        <input id="nome" name="nome" autocomplete="name" required>
+        <div class="msg" aria-live="polite"></div>
+      </div>
+      <div class="campo">
+        <label for="email">E-mail de trabalho</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+        <div class="msg" aria-live="polite"></div>
+      </div>
+      <div class="campo">
+        <label for="seg">Segmento</label>
+        <select id="seg" name="seg">
+          <option>Alimentos e bebidas</option>
+          <option>E-commerce</option>
+          <option>Higiene e limpeza</option>
+          <option>Indústria</option>
+          <option>Outro</option>
+        </select>
+      </div>
+      <button class="btn enviar" type="submit" id="enviar"><span class="giro" aria-hidden="true"></span><span class="rotulo">Enviar contato</span></button>
+      <div class="sucesso" id="sucesso" role="status">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="#7CC24A"/><path d="M8 14.5l4 4 8-9" fill="none" stroke="#0E3B24" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Contato enviado. Vamos responder no seu e-mail.</span>
+      </div>
+    </form>
+  </section>
+</main>
+
+<footer>
+  <span>Ciclo Verde · página demonstrativa</span>
+  <a href="#">Voltar ao topo</a>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><i></i><span id="toastTxt"></span></div>
+
+<script>
+(() => {
+  const reduz = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- Anéis do tronco ---- */
+  const g = document.getElementById('grupo');
+  const N = 14;
+  const rand = (s => () => (s = (s * 9301 + 49297) % 233280) / 233280)(7);
+  for (let i = 0; i < N; i++) {
+    const r = 18 + i * 12.5;
+    const pts = [];
+    for (let a = 0; a <= 64; a++) {
+      const t = (a / 64) * Math.PI * 2;
+      const w = 1 + 0.04 * Math.sin(t * 3 + i) + 0.03 * Math.cos(t * 5 + i * 2) + (rand() - .5) * .015;
+      pts.push([Math.cos(t) * r * w, Math.sin(t) * r * w]);
+    }
+    const d = 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join(' L') + 'Z';
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('class', 'anel' + (i === N - 1 ? ' kraft' : ''));
+    p.setAttribute('stroke-width', i === N - 1 ? 8 : (i % 3 === 0 ? 3 : 1.6));
+    p.style.opacity = i === N - 1 ? 1 : .35 + i / N * .6;
+    g.appendChild(p);
+    const len = p.getTotalLength();
+    p.style.setProperty('--len', len);
+    p.style.setProperty('--d', (i * 0.11) + 's');
+  }
+  // contador acompanha o desenho
+  const cont = document.getElementById('contador');
+  let k = 0;
+  const tick = setInterval(() => { cont.textContent = ++k; if (k >= N) clearInterval(tick); }, reduz ? 0 : 140);
+
+  // anéis reagem ao cursor
+  const tronco = document.getElementById('tronco');
+  if (!reduz) {
+    tronco.parentElement.addEventListener('pointermove', e => {
+      const b = tronco.getBoundingClientRect();
+      const x = (e.clientX - (b.left + b.width / 2)) / b.width;
+      const y = (e.clientY - (b.top + b.height / 2)) / b.height;
+      [...g.children].forEach((p, i) => {
+        const f = (N - i) * 1.2;
+        p.style.transform = `translate(${x * f}px, ${y * f}px)`;
+      });
+    });
+  }
+
+  /* ---- Ciclo ---- */
+  const etapas = [
+    ['Plantio', 'Mudas de pinus e eucalipto vão para áreas de floresta plantada, ao lado de mata nativa preservada.', 'M42 70V40M42 40c-14 0-20-10-20-22 12 0 20 8 20 22Zm0 0c14 0 20-10 20-22-12 0-20 8-20 22Z'],
+    ['Manejo', 'A floresta cresce por anos com acompanhamento de solo, água e biodiversidade antes de qualquer colheita.', 'M42 72V30M24 72V46M60 72V46M42 30l-12 16h24ZM24 46l-8 10h16ZM60 46l-8 10h16Z'],
+    ['Celulose', 'A madeira vira fibra. A fibra longa dá resistência, a curta dá maciez e boa impressão.', 'M18 60c8-8 16-8 24 0s16 8 24 0M18 44c8-8 16-8 24 0s16 8 24 0M18 28c8-8 16-8 24 0s16 8 24 0'],
+    ['Papel', 'A celulose é prensada e seca em bobinas de papel kraft, cartão ou miolo para ondulado.', 'M20 22h44v44H20ZM28 32h28M28 42h28M28 52h18'],
+    ['Embalagem', 'O papel é cortado, ondulado e montado em caixas e sacos sob medida para cada produto.', 'M18 34l24-10 24 10v30l-24 10-24-10ZM18 34l24 10 24-10M42 44v30'],
+    ['Reciclagem', 'Depois do uso, a caixa volta como aparas e vira fibra reciclada para uma nova embalagem.', 'M28 30a18 18 0 0 1 30 4M56 54a18 18 0 0 1-30-4M58 22v12H46M26 62V50h12']
+  ];
+  const lista = document.getElementById('passos');
+  const conteudo = document.getElementById('conteudo');
+  const trilho = document.getElementById('trilho');
+  const ant = document.getElementById('ant'), prox = document.getElementById('prox');
+  let atual = 0;
+
+  etapas.forEach(([t], i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<button role="tab" id="tab${i}" aria-controls="painel" aria-selected="false" tabindex="-1"><span class="num">${i + 1}</span>${t}</button>`;
+    lista.appendChild(li);
+  });
+  const tabs = [...lista.querySelectorAll('button')];
+
+  function mostra(i, foco) {
+    atual = i;
+    tabs.forEach((b, j) => { b.setAttribute('aria-selected', j === i); b.tabIndex = j === i ? 0 : -1; });
+    if (foco) tabs[i].focus();
+    const [t, txt, d] = etapas[i];
+    conteudo.classList.remove('troca'); void conteudo.offsetWidth; conteudo.classList.add('troca');
+    conteudo.innerHTML = `
+      <svg class="ilu" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="46" r="38" fill="#E3F2DA"/><path d="${d}" fill="none" stroke="#1F7A3E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h3>${t}</h3><p>${txt}</p>`;
+    document.getElementById('painel').setAttribute('aria-labelledby', 'tab' + i);
+    trilho.style.width = ((i + 1) / etapas.length * 100) + '%';
+    ant.disabled = i === 0;
+    prox.textContent = i === etapas.length - 1 ? 'Recomeçar ciclo' : 'Próxima etapa';
+  }
+  tabs.forEach((b, i) => b.addEventListener('click', () => mostra(i)));
+  lista.addEventListener('keydown', e => {
+    const m = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (m) { e.preventDefault(); mostra((atual + m + etapas.length) % etapas.length, true); }
+  });
+  ant.onclick = () => mostra(Math.max(0, atual - 1));
+  prox.onclick = () => mostra((atual + 1) % etapas.length);
+  mostra(0);
+
+  /* ---- Materiais ---- */
+  const mats = [
+    { t: 'Papelão ondulado', p: 'Camadas de papel com miolo ondulado no meio. Leve e resistente a impacto, aguenta empilhamento e transporte longo.', u: ['E-commerce', 'Hortifrúti', 'Eletrodomésticos'], c: ['#B88A4E', '#CFA56D', '#D9B47F'] },
+    { t: 'Papel kraft', p: 'Fibra longa e sem branqueamento, com alta resistência a rasgo. Bom para sacos que carregam peso.', u: ['Cimento', 'Farinha', 'Sacolas'], c: ['#9C7240', '#B3884F', '#C69C62'] },
+    { t: 'Cartão', p: 'Superfície lisa que recebe impressão de alta qualidade. Vira cartucho para alimentos, bebidas e higiene.', u: ['Alimentos', 'Bebidas', 'Cosméticos'], c: ['#E8EFE3', '#F6F9F3', '#FFFFFF'] }
+  ];
+  const sel = document.getElementById('seletor'), pil = document.getElementById('pilula'), mt = document.getElementById('matTexto');
+  const bts = [...sel.querySelectorAll('button')];
+  function pilula() {
+    const b = bts.find(b => b.getAttribute('aria-pressed') === 'true');
+    pil.style.width = b.offsetWidth + 'px';
+    pil.style.transform = `translateX(${b.offsetLeft - 5}px)`;
+  }
+  function mat(i) {
+    bts.forEach((b, j) => b.setAttribute('aria-pressed', j === i));
+    pilula();
+    const m = mats[i];
+    mt.innerHTML = `<h3>${m.t}</h3><p>${m.p}</p><ul>${m.u.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    mt.classList.remove('troca'); void mt.offsetWidth; mt.classList.add('troca');
+    document.getElementById('cx-frente').setAttribute('fill', m.c[0]);
+    document.getElementById('cx-lado').setAttribute('fill', m.c[1]);
+    document.getElementById('cx-tampa').setAttribute('fill', m.c[2]);
+  }
+  bts.forEach((b, i) => b.addEventListener('click', () => mat(i)));
+  addEventListener('resize', pilula);
+  document.fonts.ready.then(pilula);
+  mat(0);
+
+  /* ---- Toast ---- */
+  const toast = document.getElementById('toast'), toastTxt = document.getElementById('toastTxt');
+  let tt;
+  function avisa(msg) {
+    toastTxt.textContent = msg; toast.classList.add('on');
+    clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 2600);
+  }
+
+  /* ---- Salvar ---- */
+  const salvar = document.getElementById('salvar');
+  salvar.onclick = () => {
+    const on = salvar.getAttribute('aria-pressed') !== 'true';
+    salvar.setAttribute('aria-pressed', on);
+    document.getElementById('salvarTxt').textContent = on ? 'Salvo' : 'Salvar para depois';
+    avisa(on ? 'Salvo para depois' : 'Removido dos salvos');
+  };
+
+  /* ---- Formulário ---- */
+  const form = document.getElementById('form');
+  const regras = {
+    nome: v => v.trim().length >= 2 || 'Digite seu nome completo.',
+    email: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || 'Use um e-mail no formato nome@empresa.com.'
+  };
+  function valida(inp) {
+    const r = regras[inp.name](inp.value);
+    const c = inp.closest('.campo');
+    c.classList.remove('erro', 'ok'); void c.offsetWidth;
+    c.querySelector('.msg').textContent = r === true ? '' : r;
+    c.classList.add(r === true ? 'ok' : 'erro');
+    inp.setAttribute('aria-invalid', r !== true);
+    return r === true;
+  }
+  ['nome', 'email'].forEach(n => form[n].addEventListener('blur', e => e.target.value && valida(e.target)));
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const ok = ['nome', 'email'].map(n => valida(form[n]));
+    if (ok.includes(false)) { form[['nome', 'email'][ok.indexOf(false)]].focus(); return; }
+    const b = document.getElementById('enviar');
+    b.classList.add('carregando'); b.disabled = true;
+    b.querySelector('.rotulo').textContent = 'Enviando…';
+    setTimeout(() => {
+      b.style.display = 'none';
+      document.getElementById('sucesso').classList.add('mostra');
+      avisa('Contato enviado');
+    }, 1200);
+  });
+})();
+</script>
+</body>
+</html>
