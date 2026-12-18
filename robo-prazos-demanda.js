@@ -21,7 +21,7 @@
  *   - etapas seguintes: soma os dias para frente;
  *   - etapas anteriores: volta para trás (a anterior termina hoje, a de antes termina hoje - dias da anterior...).
  * Status das tarefas: etapas passadas = Encerrado, etapa atual = Em atendimento,
- *   etapa onde deveria estar pelas datas (se atrasada) = Pendente, demais = Novo (ver CONFIG.status).
+ *   etapas à frente da atual com prazo vencido + a etapa onde deveria estar = Pendente, demais = Novo.
  * Ex.: Padrão em "Classificação" (Entrada 30, Arquitetura 14, Classificação 30), hoje = 18/12:
  *      Entrada = 04/12, Arquitetura = 18/12, Classificação = 17/01, Comitê = 24/01 ...
  */
@@ -50,7 +50,7 @@
     status: {
       passada: 'Encerrado',        // etapas que já passaram
       atual: 'Em atendimento',     // etapa em que a demanda está
-      pendente: 'Pendente',        // etapa em que a demanda DEVERIA estar pelas datas (atrasada)
+      pendente: 'Pendente',        // etapas atrasadas: prazo já venceu e não foram feitas + onde deveria estar
       futura: 'Novo',              // as demais
     },
 
@@ -256,7 +256,7 @@
         let fase;
         if (k < iAtual) fase = 'passada';
         else if (k === iAtual) fase = (k === ETAPAS.length - 1) ? 'passada' : 'atual'; // demanda concluída: tudo encerrado
-        else if (k === iDeveria) fase = 'pendente'; // onde deveria estar (demanda atrasada)
+        else if (k <= iDeveria) fase = 'pendente'; // prazo já passou e não foi feita, ou é onde deveria estar
         else fase = 'futura';
 
         const mudar = {};
@@ -499,5 +499,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v12 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v13 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
