@@ -66,7 +66,7 @@
     //   Se não conseguir ler o histórico de uma demanda, usa 'criacao' para ela.
     ancora: 'historico',
     // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
-    mapaEstadoDemanda: { '10': 'Entrada', '20': 'Detalhamento de arquitetura', '30': 'Classificação', '-4': 'Validação financeira' },
+    mapaEstadoDemanda: { '10': 'Entrada', '20': 'Detalhamento de arquitetura', '30': 'Classificação', '40': 'Comitê de arquitetura', '-4': 'Validação financeira' },
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
     criarTarefasFaltantes: true,  // true = cria a tarefa da etapa se ela não existir
@@ -185,7 +185,15 @@
 
   // Lê as mudanças do Status da demanda (o que aparece em Atividades). Tenta sys_audit e depois sys_history_line.
   const semAcesso = {};
+  // o histórico costuma vir duplicado (mesmo valor, mesmo dia): fica só a primeira de cada sequência igual
+  const semRepetidas = (l) => l.filter((t, i) => i === 0 || t.valor !== l[i - 1].valor);
+
   async function lerTransicoes(demandaId) {
+    const t = await lerTransicoesBrutas(demandaId);
+    return t ? semRepetidas(t) : t;
+  }
+
+  async function lerTransicoesBrutas(demandaId) {
     const paraData = (s) => { const x = new Date(String(s).replace(' ', 'T') + 'Z'); x.setHours(12, 0, 0, 0); return x; };
     if (!semAcesso.audit) {
       try {
@@ -625,5 +633,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v18 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v19 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
