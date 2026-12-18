@@ -60,7 +60,13 @@
     dataBase: 'hoje',          // 'hoje' ou 'AAAA-MM-DD'
     // 'etapaAtualHoje' = etapa atual começa na dataBase; anteriores calculadas para trás.
     // 'criacao'        = Entrada começa na data de criação da demanda e tudo é somado para frente.
-    ancora: 'criacao',
+    // 'historico' = usa as datas reais em que a demanda mudou de Status (Atividades/Mudanças do campo):
+    //   etapas passadas terminam na data em que a demanda saiu delas; a etapa atual começa na data
+    //   em que entrou nela, e os prazos seguintes são somados a partir daí.
+    //   Se não conseguir ler o histórico de uma demanda, usa 'criacao' para ela.
+    ancora: 'historico',
+    // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
+    mapaEstadoDemanda: { '10': 'Entrada', '20': 'Detalhamento de arquitetura', '30': 'Classificação', '-4': 'Validação financeira' },
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
     criarTarefasFaltantes: true,  // true = cria a tarefa da etapa se ela não existir
@@ -153,9 +159,60 @@
   }
 
   // Prazo (data final) de cada etapa
+  // Datas reais: transicoes = [{ idx, data }] em ordem (idx = etapa para onde a demanda foi)
+  function prazosPeloHistorico(dias, iAtual, dataCriacao, transicoes) {
+    const criacao = new Date(String(dataCriacao).slice(0, 10) + 'T12:00:00');
+    const linha = [{ idx: 0, data: criacao }, ...transicoes];
+    // início da etapa atual = última vez que entrou nela
+    const entradas = linha.filter((t) => t.idx === iAtual);
+    if (!entradas.length) return null;
+    const inicioAtual = entradas[entradas.length - 1].data;
+    const prazos = new Array(ETAPAS.length);
+    for (let k = 0; k < iAtual; k++) {
+      // fim da etapa k = última vez que a demanda passou de uma etapa <= k para uma etapa > k (até o início da atual)
+      let fim = null;
+      for (let j = 1; j < linha.length; j++) {
+        if (linha[j].data > inicioAtual) break;
+        if (linha[j - 1].idx <= k && linha[j].idx > k) fim = linha[j].data;
+      }
+      prazos[k] = fim || inicioAtual;
+    }
+    let d = inicioAtual;
+    for (let k = iAtual; k < ETAPAS.length; k++) { d = somarDias(d, dias[k]); prazos[k] = d; }
+    if (iAtual === ETAPAS.length - 1) prazos[iAtual] = inicioAtual; // concluída: termina quando entrou em Concluído
+    return prazos;
+  }
+
+  // Lê as mudanças do Status da demanda (o que aparece em Atividades). Tenta sys_audit e depois sys_history_line.
+  const semAcesso = {};
+  async function lerTransicoes(demandaId) {
+    const paraData = (s) => { const x = new Date(String(s).replace(' ', 'T') + 'Z'); x.setHours(12, 0, 0, 0); return x; };
+    if (!semAcesso.audit) {
+      try {
+        const lista = await api('GET', `sys_audit?${qs({
+          sysparm_query: `documentkey=${demandaId}^fieldname=${CONFIG.campoEtapa}^ORDERBYsys_created_on`,
+          sysparm_fields: 'newvalue,sys_created_on', sysparm_limit: 500 })}`);
+        if (lista.length) {
+          return lista.map((a) => ({ idx: indiceEtapa(CONFIG.mapaEstadoDemanda[a.newvalue] || a.newvalue), valor: a.newvalue, data: paraData(a.sys_created_on) }));
+        }
+      } catch (e) { if (/ 403 /.test(e.message)) semAcesso.audit = true; }
+    }
+    if (!semAcesso.historia) {
+      try {
+        const lista = await api('GET', `sys_history_line?${qs({
+          sysparm_query: `set.id=${demandaId}^field=${CONFIG.campoEtapa}^ORDERBYupdate_time`,
+          sysparm_fields: 'new,new_value,update_time', sysparm_limit: 500 })}`);
+        if (lista.length) {
+          return lista.map((a) => ({ idx: indiceEtapa(a.new || CONFIG.mapaEstadoDemanda[a.new_value]), valor: a.new_value, data: paraData(a.update_time) }));
+        }
+      } catch (e) { if (/ 403 /.test(e.message)) semAcesso.historia = true; }
+    }
+    return null;
+  }
+
   function calcularPrazos(dias, iAtual, dataCriacao) {
     const prazos = new Array(ETAPAS.length);
-    if (CONFIG.ancora === 'criacao') {
+    if (CONFIG.ancora === 'criacao' || CONFIG.ancora === 'historico') {
       const ini = new Date(String(dataCriacao).slice(0, 10) + 'T12:00:00');
       let d = isNaN(ini) ? hoje() : ini;
       for (let k = 0; k < ETAPAS.length; k++) { d = somarDias(d, dias[k]); prazos[k] = d; }
@@ -223,6 +280,9 @@
     for (const [fase, texto] of Object.entries(CONFIG.status)) valores[fase] = await valorStatus(texto);
     const dataHoje = hoje();
 
+    // aprende valor -> texto do Status com as próprias demandas lidas
+    demandas.forEach((d) => { const v = val(d[CONFIG.campoEtapa]); if (v && disp(d[CONFIG.campoEtapa]) && !CONFIG.mapaEstadoDemanda[v]) CONFIG.mapaEstadoDemanda[v] = disp(d[CONFIG.campoEtapa]); });
+
     for (const d of demandas) {
       const num = disp(d.number);
       const tipo = norm(disp(d[CONFIG.campoTechReview]));
@@ -254,7 +314,19 @@
         continue;
       }
 
-      const prazos = calcularPrazos(dias, iAtual, val(d.sys_created_on));
+      let prazos = null;
+      let base = CONFIG.ancora;
+      if (CONFIG.ancora === 'historico') {
+        const transicoes = await lerTransicoes(val(d.sys_id));
+        const desconhecidas = (transicoes || []).filter((t) => t.idx < 0);
+        if (desconhecidas.length) {
+          avisos.push({ demanda: num, motivo: `Histórico com Status desconhecido (valor ${[...new Set(desconhecidas.map((t) => t.valor))].join(', ')}): ignorado. Informe em CONFIG.mapaEstadoDemanda` });
+        }
+        if (transicoes) prazos = prazosPeloHistorico(dias, iAtual, val(d.sys_created_on), transicoes.filter((t) => t.idx >= 0));
+        else if (iAtual === 0) prazos = prazosPeloHistorico(dias, 0, val(d.sys_created_on), []); // nunca mudou: começou na criação
+        base = prazos ? 'histórico' : 'criação (sem histórico)';
+      }
+      if (!prazos) prazos = calcularPrazos(dias, iAtual, val(d.sys_created_on));
       // etapa em que a demanda deveria estar hoje, pelas datas (a primeira cujo prazo ainda não venceu)
       let iDeveria = prazos.findIndex((p) => ymd(p) >= ymd(dataHoje));
       if (iDeveria < 0) iDeveria = ETAPAS.length - 1;
@@ -292,7 +364,7 @@
         acoes.push({
           demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: virouProjeto ? `${etapaTxt} (virou projeto)` : etapaTxt,
           etapa: ETAPAS[k], nomeTarefa: NOMES_TAREFA[k], fase,
-          dias: dias[k], prazoNovo: br(data), statusNovo: CONFIG.status[fase],
+          dias: dias[k], base, prazoNovo: br(data), statusNovo: CONFIG.status[fase],
           tarefa: tarefa ? disp(tarefa.number) : '-', nomeAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaNome]) : '', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
           statusAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaStatus]) : '',
           acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _mudar: mudar,
@@ -506,6 +578,16 @@
     window.PTP.historico = [];
   }
 
+  // Mostra as mudanças de Status que o robô consegue ler de uma demanda
+  async function historico(numero) {
+    const d = await lerDemanda(numero);
+    if (!d) return console.warn('Demanda não encontrada:', numero);
+    const t = await lerTransicoes(val(d.sys_id));
+    if (!t) return console.warn('Não consegui ler o histórico (sem permissão em sys_audit e sys_history_line, ou sem mudanças). Vai usar a data de criação.', semAcesso);
+    console.log(`${numero}: criada em ${disp(d.sys_created_on)}. Mudanças de Status:`);
+    console.table(t.map((x) => ({ data: br(x.data), valor: x.valor, etapa: x.idx >= 0 ? ETAPAS[x.idx] : '?? (desconhecida)' })));
+  }
+
   // Lê tarefas já existentes e mostra qual campo aponta para a demanda (texto "DMN...")
   async function descobrirVinculo() {
     const ts = await api('GET', `${CONFIG.tabelaTarefa}?${qs({ sysparm_query: 'ORDERBYDESCsys_created_on', sysparm_display_value: 'all', sysparm_limit: 20 })}`);
@@ -542,6 +624,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v17 carregado. Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
+  console.log('%cRobô PTP v18 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
