@@ -66,6 +66,8 @@
     //   Se não conseguir ler o histórico de uma demanda, usa 'criacao' para ela.
     ancora: 'historico',
     // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
+    // Para demanda sem histórico: data em que entrou na etapa atual, ex.: { 'DMN0004282': '2026-10-15' }
+    inicioEtapaAtual: {},
     mapaEstadoDemanda: { '10': 'Entrada', '20': 'Detalhamento de arquitetura', '30': 'Classificação', '40': 'Comitê de arquitetura', '-4': 'Validação financeira' },
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: true,   // true = recalcula o Prazo mesmo se já estiver preenchido (false = só preenche vazios)
@@ -330,7 +332,15 @@
 
       let prazos = null;
       let base = CONFIG.ancora;
-      if (CONFIG.ancora === 'historico') {
+      const manual = CONFIG.inicioEtapaAtual[num];
+      if (manual) {
+        // data informada à mão para o início da etapa atual (demanda sem histórico)
+        prazos = prazosPeloHistorico(dias, iAtual, val(d.sys_created_on), [{ idx: iAtual, data: new Date(manual + 'T12:00:00') }]);
+        // etapas anteriores: contadas para trás a partir dessa data (a anterior termina nela)
+        let volta = new Date(manual + 'T12:00:00');
+        for (let k = iAtual - 1; k >= 0; k--) { prazos[k] = volta; volta = somarDias(volta, -dias[k]); }
+        base = 'data manual';
+      } else if (CONFIG.ancora === 'historico') {
         const transicoes = await lerTransicoes(val(d.sys_id));
         // Status fora das etapas (ex.: 100, 110, 120) são ignorados; vale a data mais recente de cada etapa
         if (transicoes) prazos = prazosPeloHistorico(dias, iAtual, val(d.sys_created_on), transicoes.filter((t) => t.idx >= 0));
@@ -637,5 +647,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v22 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v23 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
