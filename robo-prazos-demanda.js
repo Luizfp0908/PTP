@@ -1,0 +1,220 @@
+/*
+ * ROBÔ DE PRAZOS DAS TAREFAS DA DEMANDA (ServiceNow SPM)
+ * ------------------------------------------------------
+ * Como usar:
+ *   1. Abra o ServiceNow logado (de preferência uma lista clássica, ex.: .../dmn_demand_list.do).
+ *   2. F12 > Console > cole este arquivo inteiro > Enter.
+ *   3. PTP.inspecionar('DMN0005426')  -> mostra os nomes técnicos dos campos (ajuste o CONFIG se precisar).
+ *   4. PTP.simular()                  -> mostra no console o que SERIA feito (não grava nada).
+ *   5. PTP.executar()                 -> grava os prazos nas tarefas.
+ *
+ * Regra: lê o "Tech Review" e a etapa atual ("Status") da demanda. A partir da etapa atual,
+ * soma os dias da tabela abaixo, etapa a etapa, e preenche o "Prazo" da tarefa de cada etapa.
+ * Ex.: Fast Track em "Entrada", base = hoje:
+ *      Entrada = hoje+14, Arquitetura = +7 (21), Classificação = +7 (28) ...
+ */
+(function () {
+  const CONFIG = {
+    tabelaDemanda: 'dmn_demand',
+    tabelaTarefa: 'dmn_demand_task',
+
+    // Quais demandas processar (encoded query). Exemplos:
+    //   'numberINDMN0001853,DMN0005426'
+    //   'active=true^portfolio.nameLIKEIndustrial'
+    filtroDemandas: 'active=true',
+
+    // Nomes técnicos dos campos (confira com PTP.inspecionar)
+    campoTechReview: 'u_tech_review', // coluna "Tech Review"
+    campoEtapa: 'stage',              // coluna "Status" (pode ser 'u_status' / 'state')
+    campoTarefaDemanda: 'parent',     // na tarefa, o campo "Primário" que aponta para a demanda
+    campoTarefaNome: 'short_description', // "Descrição resumida"
+    campoTarefaPrazo: 'due_date',     // "Prazo"
+
+    dataBase: 'hoje',          // 'hoje' ou 'AAAA-MM-DD'
+    diasUteis: false,          // true = pula sábado e domingo
+    sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
+    criarTarefasFaltantes: false, // true = cria a tarefa da etapa se ela não existir
+    prefixoNovaTarefa: '',     // ex.: 'PTP - ' (usado só ao criar)
+    horaPrazo: '12:00:00',     // hora gravada no Prazo (meio-dia evita virar o dia por fuso)
+  };
+
+  // Ordem das etapas e dias por Tech Review (tabela da planilha)
+  const ETAPAS = ['Entrada', 'Arquitetura', 'Classificação', 'Comitê de arquitetura',
+    'Validação financeira', 'Governança de TI', 'Aprovação', 'Gov. Financeira', 'Concluído'];
+
+  const DIAS = {
+    'fast track':   [14, 7, 7, 7, 3, 7, 7, 14, 3],
+    'estudo':       [60, 14, 7, 7, 3, 30, 7, 45, 3],
+    'padrao':       [30, 14, 30, 7, 3, 7, 7, 14, 3],
+    'simplificado': [14, 7, 7, 7, 3, 7, 7, 14, 3],
+  };
+
+  // Outros nomes que podem aparecer no Status / nome da tarefa -> etapa oficial
+  const APELIDOS = {
+    'detalhamento de arquitetura': 'Arquitetura',
+    'comite de arquitetura': 'Comitê de arquitetura',
+    'governanca financeira': 'Gov. Financeira',
+    'gov financeira': 'Gov. Financeira',
+    'governanca ti': 'Governança de TI',
+  };
+
+  // ---------------- utilitários ----------------
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[.\-_]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  const ETAPAS_N = ETAPAS.map(norm);
+
+  function indiceEtapa(texto) {
+    const t = norm(texto);
+    if (!t) return -1;
+    const apelido = Object.keys(APELIDOS).find((a) => t.includes(a));
+    if (apelido) return ETAPAS_N.indexOf(norm(APELIDOS[apelido]));
+    let i = ETAPAS_N.indexOf(t);
+    if (i >= 0) return i;
+    // procura a etapa mais longa contida no texto (ex.: "PTP - Validação Financeira")
+    let melhor = -1;
+    ETAPAS_N.forEach((e, k) => { if (t.includes(e) && (melhor < 0 || e.length > ETAPAS_N[melhor].length)) melhor = k; });
+    return melhor;
+  }
+
+  function token() {
+    const ck = window.g_ck || (window.top && window.top.g_ck) || (window.NOW && window.NOW.g_ck);
+    if (!ck) throw new Error('Token g_ck não encontrado. Abra uma página clássica (ex.: /dmn_demand_list.do) e rode de novo.');
+    return ck;
+  }
+
+  async function api(metodo, caminho, corpo) {
+    const r = await fetch('/api/now/table/' + caminho, {
+      method: metodo,
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-UserToken': token() },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${metodo} ${caminho} -> ${r.status} ${JSON.stringify(j.error || j)}`);
+    return j.result;
+  }
+
+  const qs = (o) => Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+  const disp = (campo) => (campo && typeof campo === 'object') ? (campo.display_value || campo.value || '') : (campo || '');
+  const val = (campo) => (campo && typeof campo === 'object') ? (campo.value || '') : (campo || '');
+
+  function hoje() {
+    if (CONFIG.dataBase !== 'hoje') return new Date(CONFIG.dataBase + 'T12:00:00');
+    const d = new Date(); d.setHours(12, 0, 0, 0); return d;
+  }
+
+  function somarDias(data, n) {
+    const d = new Date(data);
+    if (!CONFIG.diasUteis) { d.setDate(d.getDate() + n); return d; }
+    while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) n--; }
+    return d;
+  }
+
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const br = (d) => ymd(d).split('-').reverse().join('/');
+
+  // ---------------- lógica ----------------
+  async function montarPlano() {
+    const demandas = await api('GET', CONFIG.tabelaDemanda + '?' + qs({
+      sysparm_query: CONFIG.filtroDemandas,
+      sysparm_display_value: 'all',
+      sysparm_fields: ['sys_id', 'number', 'short_description', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
+      sysparm_limit: 500,
+    }));
+
+    const acoes = [];
+    const avisos = [];
+
+    for (const d of demandas) {
+      const num = disp(d.number);
+      const tipo = norm(disp(d[CONFIG.campoTechReview]));
+      const etapaTxt = disp(d[CONFIG.campoEtapa]);
+      const dias = DIAS[tipo];
+      const iAtual = indiceEtapa(etapaTxt);
+
+      if (!dias) { avisos.push({ demanda: num, motivo: `Tech Review desconhecido: "${disp(d[CONFIG.campoTechReview])}"` }); continue; }
+      if (iAtual < 0) { avisos.push({ demanda: num, motivo: `Etapa não mapeada: "${etapaTxt}"` }); continue; }
+
+      const tarefas = await api('GET', CONFIG.tabelaTarefa + '?' + qs({
+        sysparm_query: `${CONFIG.campoTarefaDemanda}=${val(d.sys_id)}`,
+        sysparm_display_value: 'all',
+        sysparm_fields: ['sys_id', 'number', CONFIG.campoTarefaNome, CONFIG.campoTarefaPrazo].join(','),
+        sysparm_limit: 200,
+      }));
+
+      if (!tarefas.length && !CONFIG.criarTarefasFaltantes) {
+        avisos.push({ demanda: num, motivo: 'Sem tarefas da demanda (nada a preencher)' });
+        continue;
+      }
+
+      let data = hoje();
+      for (let k = iAtual; k < ETAPAS.length; k++) {
+        data = somarDias(data, dias[k]);
+        const tarefa = tarefas.find((t) => indiceEtapa(disp(t[CONFIG.campoTarefaNome])) === k);
+        const prazoAtual = tarefa ? val(tarefa[CONFIG.campoTarefaPrazo]) : '';
+        let acao;
+        if (tarefa) acao = (prazoAtual && !CONFIG.sobrescreverPrazo) ? 'manter (já tem prazo)' : 'atualizar';
+        else acao = CONFIG.criarTarefasFaltantes ? 'criar' : 'sem tarefa';
+
+        acoes.push({
+          demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: etapaTxt,
+          etapa: ETAPAS[k], dias: dias[k], prazoNovo: br(data),
+          tarefa: tarefa ? disp(tarefa.number) : '-', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
+          acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _data: ymd(data),
+        });
+      }
+    }
+    return { acoes, avisos };
+  }
+
+  function mostrar({ acoes, avisos }) {
+    console.table(acoes.map(({ _demandaId, _tarefaId, _data, ...r }) => r));
+    if (avisos.length) { console.warn('Demandas ignoradas:'); console.table(avisos); }
+  }
+
+  async function simular() {
+    const plano = await montarPlano();
+    mostrar(plano);
+    const n = plano.acoes.filter((a) => a.acao === 'atualizar' || a.acao === 'criar').length;
+    console.log(`%cSIMULAÇÃO: ${n} alteração(ões). Nada foi gravado. Para gravar: PTP.executar()`, 'color:#0a0;font-weight:bold');
+    return plano;
+  }
+
+  async function executar() {
+    const plano = await montarPlano();
+    mostrar(plano);
+    let ok = 0, erro = 0;
+    for (const a of plano.acoes) {
+      const prazo = `${a._data} ${CONFIG.horaPrazo}`;
+      try {
+        if (a.acao === 'atualizar') {
+          await api('PATCH', `${CONFIG.tabelaTarefa}/${a._tarefaId}`, { [CONFIG.campoTarefaPrazo]: prazo });
+          ok++; console.log(`✔ ${a.demanda} / ${a.tarefa} (${a.etapa}) -> ${a.prazoNovo}`);
+        } else if (a.acao === 'criar') {
+          const nova = await api('POST', CONFIG.tabelaTarefa, {
+            [CONFIG.campoTarefaDemanda]: a._demandaId,
+            [CONFIG.campoTarefaNome]: CONFIG.prefixoNovaTarefa + a.etapa,
+            [CONFIG.campoTarefaPrazo]: prazo,
+          });
+          ok++; console.log(`✚ ${a.demanda} / ${nova.number} (${a.etapa}) criada -> ${a.prazoNovo}`);
+        }
+      } catch (e) { erro++; console.error(`✖ ${a.demanda} / ${a.etapa}:`, e.message); }
+    }
+    console.log(`%cConcluído: ${ok} gravado(s), ${erro} erro(s).`, 'color:#06c;font-weight:bold');
+  }
+
+  // Mostra todos os campos (nome técnico, valor, texto) de uma demanda e de suas tarefas
+  async function inspecionar(numero) {
+    const [d] = await api('GET', `${CONFIG.tabelaDemanda}?${qs({ sysparm_query: 'number=' + numero, sysparm_display_value: 'all', sysparm_limit: 1 })}`);
+    if (!d) return console.warn('Demanda não encontrada:', numero);
+    const linhas = (o) => Object.entries(o).filter(([, v]) => disp(v)).map(([k, v]) => ({ campo: k, valor: val(v), texto: disp(v) }));
+    console.log('DEMANDA', numero); console.table(linhas(d));
+    const ts = await api('GET', `${CONFIG.tabelaTarefa}?${qs({ sysparm_query: `${CONFIG.campoTarefaDemanda}=${val(d.sys_id)}`, sysparm_display_value: 'all', sysparm_limit: 5 })}`)
+      .catch((e) => { console.warn('Não consegui ler tarefas:', e.message); return []; });
+    ts.forEach((t) => { console.log('TAREFA', disp(t.number)); console.table(linhas(t)); });
+    if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
+  }
+
+  window.PTP = { CONFIG, DIAS, ETAPAS, simular, executar, inspecionar };
+  console.log('%cRobô PTP carregado. Use: PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+})();
