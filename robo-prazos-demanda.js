@@ -37,6 +37,7 @@
 
     // Nomes técnicos dos campos (confira com PTP.inspecionar)
     campoTechReview: 'u_tech_review', // coluna "Tech Review"
+    campoWorkstream: 'u_principal_workstream', // "Workstream Principal"
     campoEtapa: 'state',              // coluna "Status" (confirmado: state = 'Entrada')
     campoTarefaDemanda: 'parent',     // na tarefa, o campo "Primário" que aponta para a demanda
     campoTarefaNome: 'short_description', // "Descrição resumida"
@@ -86,6 +87,8 @@
   const APELIDOS = {
     'detalhamento de arquitetura': 'Arquitetura',
     'detalhamento arquitetura': 'Arquitetura',
+    'conclusao': 'Concluído',
+    'concluida': 'Concluído',
     'comite de arquitetura': 'Comitê de arquitetura',
     'governanca financeira': 'Gov. Financeira',
     'gov financeira': 'Gov. Financeira',
@@ -198,13 +201,15 @@
   }
 
   // ---------------- lógica ----------------
+  let grupos = []; // workstreams escolhidos (ex.: ['ptp', 'atr', 'infra']); vazio = sem filtro de workstream
+
   async function montarPlano() {
-    const demandas = await api('GET', CONFIG.tabelaDemanda + '?' + qs({
+    const demandas = (await api('GET', CONFIG.tabelaDemanda + '?' + qs({
       sysparm_query: CONFIG.filtroDemandas,
       sysparm_display_value: 'all',
-      sysparm_fields: ['sys_id', 'number', 'short_description', 'sys_created_on', 'stage', 'project', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
+      sysparm_fields: ['sys_id', 'number', 'short_description', 'sys_created_on', 'stage', 'project', CONFIG.campoWorkstream, CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
       sysparm_limit: 2000,
-    }));
+    }))).filter((d) => !grupos.length || grupos.some((g) => norm(disp(d[CONFIG.campoWorkstream])).includes(g) || norm(val(d[CONFIG.campoWorkstream])).includes(g)));
 
     const acoes = [];
     const avisos = [];
@@ -325,7 +330,7 @@
     const nCriar = plano.acoes.filter((a) => a.acao === 'criar').length;
     const nAtual = plano.acoes.filter((a) => a.acao === 'atualizar').length;
     if (!nCriar && !nAtual) return console.log('Nada a fazer.');
-    if (!window.confirm(`Robô PTP vai gravar em ${nDem} demanda(s):\n- criar ${nCriar} tarefa(s)\n- atualizar ${nAtual} tarefa(s)\n\nFiltro: ${CONFIG.filtroDemandas}\n\nConfirmar?`)) {
+    if (!window.confirm(`Robô PTP vai gravar em ${nDem} demanda(s):\n- criar ${nCriar} tarefa(s)\n- atualizar ${nAtual} tarefa(s)\n\nFiltro: ${CONFIG.filtroDemandas}${grupos.length ? ' | workstreams: ' + grupos.join(', ') : ''}\n\nConfirmar?`)) {
       return console.log('Cancelado. Nada foi gravado.');
     }
     // guarda os valores antigos das tarefas alteradas, para poder desfazer
@@ -388,6 +393,7 @@
     const texto = Array.isArray(lista) ? lista.join(' ') : String(lista || '');
     const numeros = [...new Set((texto.match(/DMN\d+/gi) || []).map((n) => n.toUpperCase()))];
     if (!numeros.length) throw new Error('Nenhum número DMN encontrado no texto informado.');
+    grupos = [];
     CONFIG.filtroDemandas = 'numberIN' + numeros.join(',');
     console.log(`%cLista com ${numeros.length} demanda(s): ${numeros.join(', ')}`, 'color:#06c');
     return numeros;
@@ -424,6 +430,7 @@
   function usarTela() {
     const id = demandaDaTela();
     if (!id) throw new Error('Não achei a demanda aberta. Abra o formulário da demanda (clique no DMN...) e rode de novo.');
+    grupos = [];
     CONFIG.filtroDemandas = 'sys_id=' + id;
     return id;
   }
@@ -432,10 +439,26 @@
   const simularEsta = async () => { usarTela(); return simular(); };
   const executarEsta = async () => { usarTela(); return executar(); };
 
-  // Todas as demandas ativas do workstream principal PTP - Plan to Produce
-  const FILTRO_PTP = 'active=true^u_principal_workstream=plan_to_produce';
-  const simularPTP = async () => { CONFIG.filtroDemandas = FILTRO_PTP; return simular(); };
-  const executarPTP = async () => { CONFIG.filtroDemandas = FILTRO_PTP; return executar(); };
+  // Por workstream principal (texto que aparece na coluna, ex.: 'PTP', 'ATR', 'INFRA')
+  function usarGrupos(nomes) {
+    grupos = nomes.flat().map(norm).filter(Boolean);
+    if (!grupos.length) throw new Error('Informe ao menos um workstream, ex.: PTP.simularGrupo("PTP", "ATR", "INFRA")');
+    CONFIG.filtroDemandas = 'active=true';
+    console.log(`%cDemandas ativas dos workstreams: ${nomes.flat().join(', ')}`, 'color:#06c');
+  }
+  // o grupo fica valendo para o PTP.executar() seguinte (até usar lista / demanda da tela)
+  const simularGrupo = async (...nomes) => { usarGrupos(nomes); return simular(); };
+  const executarGrupo = async (...nomes) => { usarGrupos(nomes); return executar(); };
+  const simularPTP = () => simularGrupo('plan_to_produce');
+  const executarPTP = () => executarGrupo('plan_to_produce');
+
+  // Lista os workstreams das demandas ativas, com a quantidade, para saber o nome a usar
+  async function workstreams() {
+    const ds = await api('GET', `${CONFIG.tabelaDemanda}?${qs({ sysparm_query: 'active=true', sysparm_display_value: 'all', sysparm_fields: `number,${CONFIG.campoWorkstream}`, sysparm_limit: 5000 })}`);
+    const c = {};
+    ds.forEach((d) => { const k = `${disp(d[CONFIG.campoWorkstream]) || '(vazio)'}|${val(d[CONFIG.campoWorkstream])}`; c[k] = (c[k] || 0) + 1; });
+    console.table(Object.entries(c).map(([k, n]) => ({ workstream: k.split('|')[0], valor: k.split('|')[1], demandas: n })).sort((a, b) => b.demandas - a.demandas));
+  }
 
   const simularLista = async (l) => { usarLista(l); return simular(); };
   const executarLista = async (l) => { usarLista(l); return executar(); };
@@ -519,6 +542,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v16 carregado. Todas do PTP: PTP.simularPTP() / PTP.executarPTP() | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
+  console.log('%cRobô PTP v17 carregado. Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
