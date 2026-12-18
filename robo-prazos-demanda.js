@@ -1,6 +1,11 @@
 /*
  * ROBÔ DE PRAZOS DAS TAREFAS DA DEMANDA (ServiceNow SPM)
  * ------------------------------------------------------
+ * Uso rápido (lista de demandas):
+ *   PTP.lista()       -> abre uma caixa: cole os DMN (do Excel, um por linha) -> mostra a simulação
+ *   PTP.executar()    -> grava essas mesmas demandas
+ *   ou direto: PTP.simularLista('DMN0001853, DMN0005426')  /  PTP.executarLista('...')
+ *
  * Como usar:
  *   1. Abra o ServiceNow logado (de preferência uma lista clássica, ex.: .../dmn_demand_list.do).
  *   2. F12 > Console > cole este arquivo inteiro > Enter.
@@ -194,11 +199,17 @@
       sysparm_query: CONFIG.filtroDemandas,
       sysparm_display_value: 'all',
       sysparm_fields: ['sys_id', 'number', 'short_description', 'sys_created_on', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
-      sysparm_limit: 500,
+      sysparm_limit: 2000,
     }));
 
     const acoes = [];
     const avisos = [];
+    // quando a lista foi informada, avisa os números que não foram encontrados
+    const pedidos = (CONFIG.filtroDemandas.match(/^numberIN(.*)$/) || [])[1];
+    if (pedidos) {
+      const achados = new Set(demandas.map((d) => disp(d.number).toUpperCase()));
+      pedidos.split(',').filter((n) => !achados.has(n)).forEach((n) => avisos.push({ demanda: n, motivo: 'Demanda não encontrada (número errado ou não é do TeamSpace2)' }));
+    }
     const valores = {};
     for (const [fase, texto] of Object.entries(CONFIG.status)) valores[fase] = await valorStatus(texto);
     const dataHoje = hoje();
@@ -282,6 +293,7 @@
 
   async function simular() {
     const plano = await montarPlano();
+    window.PTP.ultimoPlano = plano;
     mostrar(plano);
     const n = plano.acoes.filter((a) => a.acao === 'atualizar' || a.acao === 'criar').length;
     console.log(`%cSIMULAÇÃO: ${n} alteração(ões). Nada foi gravado. Para gravar: PTP.executar()`, 'color:#0a0;font-weight:bold');
@@ -351,6 +363,29 @@
       .map(([k, v]) => ({ campo: k, valor: val(v), texto: disp(v) }));
     achados.length ? console.table(achados) : console.warn(`Nenhum campo contém "${texto}".`);
   }
+
+  // ---------------- lista de demandas ----------------
+  // Aceita texto colado do Excel, e-mail etc. (um por linha, vírgula, espaço...) ou um array.
+  function usarLista(lista) {
+    const texto = Array.isArray(lista) ? lista.join(' ') : String(lista || '');
+    const numeros = [...new Set((texto.match(/DMN\d+/gi) || []).map((n) => n.toUpperCase()))];
+    if (!numeros.length) throw new Error('Nenhum número DMN encontrado no texto informado.');
+    CONFIG.filtroDemandas = 'numberIN' + numeros.join(',');
+    console.log(`%cLista com ${numeros.length} demanda(s): ${numeros.join(', ')}`, 'color:#06c');
+    return numeros;
+  }
+
+  // Abre uma caixa para colar a lista e já simula
+  async function lista() {
+    const texto = window.prompt('Cole aqui os números das demandas (DMN...), um por linha ou separados por vírgula:');
+    if (!texto) return console.log('Cancelado.');
+    usarLista(texto);
+    await simular();
+    console.log('%cConfira a tabela. Para gravar essas demandas: PTP.executar()', 'color:#0a0;font-weight:bold');
+  }
+
+  const simularLista = async (l) => { usarLista(l); return simular(); };
+  const executarLista = async (l) => { usarLista(l); return executar(); };
 
   // DESFAZER: apaga as tarefas "01_..." a "09_..." criadas HOJE pelo seu usuário.
   //   PTP.desfazer()                                   -> só lista (não apaga)
@@ -431,6 +466,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v9 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
+  console.log('%cRobô PTP v10 carregado. Use: PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
