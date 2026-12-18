@@ -168,12 +168,18 @@
       if (!dias) { avisos.push({ demanda: num, motivo: `Tech Review desconhecido: "${disp(d[CONFIG.campoTechReview])}"` }); continue; }
       if (iAtual < 0) { avisos.push({ demanda: num, motivo: `Etapa não mapeada: "${etapaTxt}"` }); continue; }
 
-      const tarefas = await api('GET', CONFIG.tabelaTarefa + '?' + qs({
+      const tarefasBrutas = await api('GET', CONFIG.tabelaTarefa + '?' + qs({
         sysparm_query: `${CONFIG.campoTarefaDemanda}=${val(d.sys_id)}`,
         sysparm_display_value: 'all',
-        sysparm_fields: ['sys_id', 'number', CONFIG.campoTarefaNome, CONFIG.campoTarefaPrazo].join(','),
+        sysparm_fields: ['sys_id', 'number', CONFIG.campoTarefaDemanda, CONFIG.campoTarefaNome, CONFIG.campoTarefaPrazo].join(','),
         sysparm_limit: 200,
       }));
+      // segurança: se o nome do campo de vínculo estiver errado o ServiceNow pode ignorar o filtro
+      // e devolver tarefas de outras demandas; só aceita as que apontam mesmo para esta demanda
+      const tarefas = tarefasBrutas.filter((t) => val(t[CONFIG.campoTarefaDemanda]) === val(d.sys_id));
+      if (tarefasBrutas.length !== tarefas.length) {
+        throw new Error(`O campo "${CONFIG.campoTarefaDemanda}" não parece ligar a tarefa à demanda (vieram tarefas de outras demandas). Corrija CONFIG.campoTarefaDemanda antes de continuar.`);
+      }
 
       if (!tarefas.length && !CONFIG.criarTarefasFaltantes) {
         avisos.push({ demanda: num, motivo: 'Sem tarefas da demanda (nada a preencher)' });
@@ -272,5 +278,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar };
-  console.log('%cRobô PTP v3 carregado. Use: PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v4 carregado. Use: PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
