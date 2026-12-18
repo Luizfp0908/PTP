@@ -13,6 +13,8 @@
  * Âncora padrão ('etapaAtualHoje'): a etapa atual começa na data base (hoje).
  *   - etapas seguintes: soma os dias para frente;
  *   - etapas anteriores: volta para trás (a anterior termina hoje, a de antes termina hoje - dias da anterior...).
+ * Status das tarefas: etapas passadas = Encerrado, etapa atual = Em atendimento,
+ *   etapa onde deveria estar pelas datas (se atrasada) = Pendente, demais = Novo (ver CONFIG.status).
  * Ex.: Padrão em "Classificação" (Entrada 30, Arquitetura 14, Classificação 30), hoje = 18/12:
  *      Entrada = 04/12, Arquitetura = 18/12, Classificação = 17/01, Comitê = 24/01 ...
  */
@@ -32,6 +34,16 @@
     campoTarefaDemanda: 'parent',     // na tarefa, o campo "Primário" que aponta para a demanda
     campoTarefaNome: 'short_description', // "Descrição resumida"
     campoTarefaPrazo: 'due_date',     // "Prazo"
+    campoTarefaStatus: 'state',       // "Status" da tarefa
+
+    // Status de cada tarefa (texto igual ao da lista "Status" do formulário da tarefa)
+    atualizarStatus: true,     // também acerta o Status das tarefas que já existem
+    status: {
+      passada: 'Encerrado',        // etapas que já passaram
+      atual: 'Em atendimento',     // etapa em que a demanda está
+      pendente: 'Pendente',        // etapa em que a demanda DEVERIA estar pelas datas (atrasada)
+      futura: 'Novo',              // as demais
+    },
 
     dataBase: 'hoje',          // 'hoje' ou 'AAAA-MM-DD'
     // 'etapaAtualHoje' = etapa atual começa na dataBase; anteriores calculadas para trás.
@@ -146,6 +158,34 @@
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const br = (d) => ymd(d).split('-').reverse().join('/');
 
+  // Converte o texto do Status (ex.: 'Em atendimento') no valor interno (ex.: '2')
+  let opcoesStatus = null;
+  async function carregarOpcoesStatus() {
+    if (opcoesStatus) return opcoesStatus;
+    let lista = [];
+    for (const tabela of [CONFIG.tabelaTarefa, 'dmn_demand_task', 'planned_task', 'task']) {
+      try {
+        lista = await api('GET', `sys_choice?${qs({ sysparm_query: `name=${tabela}^element=${CONFIG.campoTarefaStatus}^inactive=false`, sysparm_fields: 'label,value,language', sysparm_limit: 200 })}`);
+      } catch (e) { lista = []; }
+      if (lista.length) break;
+    }
+    // valores padrão do ServiceNow, caso a lista de opções não possa ser lida
+    const padrao = [{ label: 'Novo', value: '1' }, { label: 'Em atendimento', value: '2' },
+      { label: 'Encerrado', value: '3' }, { label: 'Pendente', value: '-5' }];
+    const idioma = (lista.find((c) => c.language === 'pt') ? 'pt' : null);
+    opcoesStatus = lista.length ? lista.filter((c) => !idioma || c.language === idioma) : padrao;
+    return opcoesStatus;
+  }
+
+  async function valorStatus(texto) {
+    const t = norm(texto);
+    const ops = await carregarOpcoesStatus();
+    const achou = ops.find((c) => norm(c.label) === t) || ops.find((c) => norm(c.label).startsWith(t))
+      || ops.find((c) => norm(c.label).includes(t)) || ops.find((c) => norm(c.value) === t);
+    if (!achou) throw new Error(`Status "${texto}" não existe. Opções: ${ops.map((c) => c.label).join(', ')}`);
+    return achou.value;
+  }
+
   // ---------------- lógica ----------------
   async function montarPlano() {
     const demandas = await api('GET', CONFIG.tabelaDemanda + '?' + qs({
@@ -157,6 +197,9 @@
 
     const acoes = [];
     const avisos = [];
+    const valores = {};
+    for (const [fase, texto] of Object.entries(CONFIG.status)) valores[fase] = await valorStatus(texto);
+    const dataHoje = hoje();
 
     for (const d of demandas) {
       const num = disp(d.number);
@@ -171,7 +214,7 @@
       const tarefasBrutas = await api('GET', CONFIG.tabelaTarefa + '?' + qs({
         sysparm_query: `${CONFIG.campoTarefaDemanda}=${val(d.sys_id)}`,
         sysparm_display_value: 'all',
-        sysparm_fields: ['sys_id', 'number', CONFIG.campoTarefaDemanda, CONFIG.campoTarefaNome, CONFIG.campoTarefaPrazo].join(','),
+        sysparm_fields: ['sys_id', 'number', CONFIG.campoTarefaDemanda, CONFIG.campoTarefaNome, CONFIG.campoTarefaPrazo, CONFIG.campoTarefaStatus].join(','),
         sysparm_limit: 200,
       }));
       // segurança: se o nome do campo de vínculo estiver errado o ServiceNow pode ignorar o filtro
@@ -187,20 +230,37 @@
       }
 
       const prazos = calcularPrazos(dias, iAtual, val(d.sys_created_on));
+      // etapa em que a demanda deveria estar hoje, pelas datas (a primeira cujo prazo ainda não venceu)
+      let iDeveria = prazos.findIndex((p) => ymd(p) >= ymd(dataHoje));
+      if (iDeveria < 0) iDeveria = ETAPAS.length - 1;
       for (let k = 0; k < ETAPAS.length; k++) {
         const data = prazos[k];
         const tarefa = tarefas.find((t) => indiceEtapa(disp(t[CONFIG.campoTarefaNome])) === k);
         const prazoAtual = tarefa ? val(tarefa[CONFIG.campoTarefaPrazo]) : '';
+
+        let fase;
+        if (k < iAtual) fase = 'passada';
+        else if (k === iAtual) fase = 'atual';
+        else if (k === iDeveria) fase = 'pendente'; // onde deveria estar (demanda atrasada)
+        else fase = 'futura';
+
+        const mudar = {};
+        if (!tarefa || !prazoAtual || CONFIG.sobrescreverPrazo) mudar[CONFIG.campoTarefaPrazo] = `${ymd(data)} ${CONFIG.horaPrazo}`;
+        if (!tarefa || (CONFIG.atualizarStatus && val(tarefa[CONFIG.campoTarefaStatus]) !== valores[fase])) {
+          mudar[CONFIG.campoTarefaStatus] = valores[fase];
+        }
+
         let acao;
-        if (tarefa) acao = (prazoAtual && !CONFIG.sobrescreverPrazo) ? 'manter (já tem prazo)' : 'atualizar';
+        if (tarefa) acao = Object.keys(mudar).length ? 'atualizar' : 'manter';
         else acao = CONFIG.criarTarefasFaltantes ? 'criar' : 'sem tarefa';
 
         acoes.push({
           demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: etapaTxt,
-          etapa: ETAPAS[k], nomeTarefa: NOMES_TAREFA[k], fase: k < iAtual ? 'passada' : (k === iAtual ? 'ATUAL' : 'futura'),
-          dias: dias[k], prazoNovo: br(data),
+          etapa: ETAPAS[k], nomeTarefa: NOMES_TAREFA[k], fase,
+          dias: dias[k], prazoNovo: br(data), statusNovo: CONFIG.status[fase],
           tarefa: tarefa ? disp(tarefa.number) : '-', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
-          acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _data: ymd(data),
+          statusAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaStatus]) : '',
+          acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _mudar: mudar,
         });
       }
     }
@@ -208,7 +268,7 @@
   }
 
   function mostrar({ acoes, avisos }) {
-    console.table(acoes.map(({ _demandaId, _tarefaId, _data, ...r }) => r));
+    console.table(acoes.map(({ _demandaId, _tarefaId, _mudar, ...r }) => r));
     if (avisos.length) { console.warn('Demandas ignoradas:'); console.table(avisos); }
   }
 
@@ -225,18 +285,18 @@
     mostrar(plano);
     let ok = 0, erro = 0;
     for (const a of plano.acoes) {
-      const prazo = `${a._data} ${CONFIG.horaPrazo}`;
+      const resumo = Object.keys(a._mudar).map((c) => c === CONFIG.campoTarefaPrazo ? a.prazoNovo : a.statusNovo).join(' / ');
       try {
         if (a.acao === 'atualizar') {
-          await api('PATCH', `${CONFIG.tabelaTarefa}/${a._tarefaId}`, { [CONFIG.campoTarefaPrazo]: prazo });
-          ok++; console.log(`✔ ${a.demanda} / ${a.tarefa} (${a.etapa}) -> ${a.prazoNovo}`);
+          await api('PATCH', `${CONFIG.tabelaTarefa}/${a._tarefaId}`, a._mudar);
+          ok++; console.log(`✔ ${a.demanda} / ${a.tarefa} (${a.nomeTarefa}) -> ${resumo}`);
         } else if (a.acao === 'criar') {
           const nova = await api('POST', CONFIG.tabelaTarefa, {
             [CONFIG.campoTarefaDemanda]: a._demandaId,
-            [CONFIG.campoTarefaNome]: NOMES_TAREFA[ETAPAS.indexOf(a.etapa)],
-            [CONFIG.campoTarefaPrazo]: prazo,
+            [CONFIG.campoTarefaNome]: a.nomeTarefa,
+            ...a._mudar,
           });
-          ok++; console.log(`✚ ${a.demanda} / ${nova.number} (${a.etapa}) criada -> ${a.prazoNovo}`);
+          ok++; console.log(`✚ ${a.demanda} / ${nova.number} (${a.nomeTarefa}) criada -> ${resumo}`);
         }
       } catch (e) {
         erro++; console.error(`✖ ${a.demanda} / ${a.etapa}:`, e.message);
@@ -309,5 +369,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa };
-  console.log('%cRobô PTP v6 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v7 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
