@@ -68,9 +68,9 @@
     // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
     mapaEstadoDemanda: { '10': 'Entrada', '20': 'Detalhamento de arquitetura', '30': 'Classificação', '40': 'Comitê de arquitetura', '-4': 'Validação financeira' },
     diasUteis: false,          // true = pula sábado e domingo
-    sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
+    sobrescreverPrazo: true,   // true = recalcula o Prazo mesmo se já estiver preenchido (false = só preenche vazios)
     criarTarefasFaltantes: true,  // true = cria a tarefa da etapa se ela não existir
-    horaPrazo: '12:00:00',     // hora gravada no Prazo (meio-dia evita virar o dia por fuso)
+    horaPrazo: '17:00',        // hora do Prazo, no horário local (Brasília)
   };
 
   // Ordem das etapas e dias por Tech Review (tabela da planilha)
@@ -235,6 +235,12 @@
   }
 
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // O ServiceNow guarda data/hora em UTC: converte "dia X às 17:00 de Brasília" para UTC
+  function prazoUTC(data) {
+    const [h, m] = CONFIG.horaPrazo.split(':').map(Number);
+    const d = new Date(data); d.setHours(h, m || 0, 0, 0);
+    return d.toISOString().slice(0, 19).replace('T', ' ');
+  }
   const br = (d) => ymd(d).split('-').reverse().join('/');
 
   // Converte o texto do Status (ex.: 'Em atendimento') no valor interno (ex.: '2')
@@ -357,7 +363,8 @@
         if (tarefa && CONFIG.renomearTarefas && disp(tarefa[CONFIG.campoTarefaNome]).trim() !== NOMES_TAREFA[k]) {
           mudar[CONFIG.campoTarefaNome] = NOMES_TAREFA[k];
         }
-        if (!tarefa || !prazoAtual || CONFIG.sobrescreverPrazo) mudar[CONFIG.campoTarefaPrazo] = `${ymd(data)} ${CONFIG.horaPrazo}`;
+        const prazoGravar = prazoUTC(data);
+        if ((!tarefa || !prazoAtual || CONFIG.sobrescreverPrazo) && prazoAtual !== prazoGravar) mudar[CONFIG.campoTarefaPrazo] = prazoGravar;
         if (!tarefa || (CONFIG.atualizarStatus && val(tarefa[CONFIG.campoTarefaStatus]) !== valores[fase])) {
           mudar[CONFIG.campoTarefaStatus] = valores[fase];
         }
@@ -630,5 +637,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v20 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v21 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
