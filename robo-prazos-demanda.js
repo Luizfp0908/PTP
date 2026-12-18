@@ -28,7 +28,7 @@
     // Quais demandas processar (encoded query). Exemplos:
     //   'numberINDMN0001853,DMN0005426'
     //   'active=true^portfolio.nameLIKEIndustrial'
-    filtroDemandas: 'active=true',
+    filtroDemandas: 'number=DMN0005426', // troque para 'active=true' para rodar em todas
 
     // Nomes técnicos dos campos (confira com PTP.inspecionar)
     campoTechReview: 'u_tech_review', // coluna "Tech Review"
@@ -242,7 +242,7 @@
 
         let fase;
         if (k < iAtual) fase = 'passada';
-        else if (k === iAtual) fase = 'atual';
+        else if (k === iAtual) fase = (k === ETAPAS.length - 1) ? 'passada' : 'atual'; // demanda concluída: tudo encerrado
         else if (k === iDeveria) fase = 'pendente'; // onde deveria estar (demanda atrasada)
         else fase = 'futura';
 
@@ -271,7 +271,13 @@
 
   function mostrar({ acoes, avisos }) {
     console.table(acoes.map(({ _demandaId, _tarefaId, _mudar, ...r }) => r));
-    if (avisos.length) { console.warn('Demandas ignoradas:'); console.table(avisos); }
+    if (avisos.length) {
+      const porMotivo = {};
+      avisos.forEach((a) => { porMotivo[a.motivo] = (porMotivo[a.motivo] || 0) + 1; });
+      console.warn(`${avisos.length} demanda(s) ignorada(s). Resumo dos motivos:`);
+      console.table(Object.entries(porMotivo).map(([motivo, demandas]) => ({ motivo, demandas })).sort((a, b) => b.demandas - a.demandas));
+      console.log('Lista completa: PTP.ultimoPlano.avisos');
+    }
   }
 
   async function simular() {
@@ -284,13 +290,25 @@
 
   async function executar() {
     const plano = await montarPlano();
+    window.PTP.ultimoPlano = plano;
     mostrar(plano);
+    const nDem = new Set(plano.acoes.filter((a) => a.acao === 'criar' || a.acao === 'atualizar').map((a) => a.demanda)).size;
+    const nCriar = plano.acoes.filter((a) => a.acao === 'criar').length;
+    const nAtual = plano.acoes.filter((a) => a.acao === 'atualizar').length;
+    if (!nCriar && !nAtual) return console.log('Nada a fazer.');
+    if (!window.confirm(`Robô PTP vai gravar em ${nDem} demanda(s):\n- criar ${nCriar} tarefa(s)\n- atualizar ${nAtual} tarefa(s)\n\nFiltro: ${CONFIG.filtroDemandas}\n\nConfirmar?`)) {
+      return console.log('Cancelado. Nada foi gravado.');
+    }
+    // guarda os valores antigos das tarefas alteradas, para poder desfazer
+    window.PTP.historico = window.PTP.historico || [];
     let ok = 0, erro = 0;
     for (const a of plano.acoes) {
       const resumo = Object.keys(a._mudar).map((c) => c === CONFIG.campoTarefaPrazo ? a.prazoNovo : a.statusNovo).join(' / ');
       try {
         if (a.acao === 'atualizar') {
+          const antes = await api('GET', `${CONFIG.tabelaTarefa}/${a._tarefaId}?${qs({ sysparm_fields: Object.keys(a._mudar).join(',') })}`);
           await api('PATCH', `${CONFIG.tabelaTarefa}/${a._tarefaId}`, a._mudar);
+          window.PTP.historico.push({ tarefaId: a._tarefaId, tarefa: a.tarefa, demanda: a.demanda, antes });
           ok++; console.log(`✔ ${a.demanda} / ${a.tarefa} (${a.nomeTarefa}) -> ${resumo}`);
         } else if (a.acao === 'criar') {
           const nova = await api('POST', CONFIG.tabelaTarefa, {
@@ -334,6 +352,49 @@
     achados.length ? console.table(achados) : console.warn(`Nenhum campo contém "${texto}".`);
   }
 
+  // DESFAZER: apaga as tarefas "01_..." a "09_..." criadas HOJE pelo seu usuário.
+  //   PTP.desfazer()                                   -> só lista (não apaga)
+  //   PTP.desfazer({ apagar: true })                   -> apaga todas
+  //   PTP.desfazer({ apagar: true, manter: ['DMN0005426'] }) -> apaga, menos as dessas demandas
+  async function desfazer(opcoes = {}) {
+    const usuario = (window.g_user && window.g_user.userName) || (window.NOW && window.NOW.user_name) || 'javascript:gs.getUserName()';
+    const lista = await api('GET', `${CONFIG.tabelaTarefa}?${qs({
+      sysparm_query: `sys_created_by=${usuario}^sys_created_onONToday@javascript:gs.beginningOfToday()@javascript:gs.endOfToday()^${CONFIG.campoTarefaNome}STARTSWITH0`,
+      sysparm_display_value: 'all',
+      sysparm_fields: ['sys_id', 'number', CONFIG.campoTarefaDemanda, CONFIG.campoTarefaNome, 'sys_created_on'].join(','),
+      sysparm_limit: 5000,
+    })}`);
+    const manter = (opcoes.manter || []).map((n) => n.toUpperCase());
+    const alvo = lista.filter((t) => /^0[1-9]_/.test(disp(t[CONFIG.campoTarefaNome]))
+      && !manter.includes(disp(t[CONFIG.campoTarefaDemanda]).toUpperCase()));
+    const porDemanda = {};
+    alvo.forEach((t) => { const d = disp(t[CONFIG.campoTarefaDemanda]); porDemanda[d] = (porDemanda[d] || 0) + 1; });
+    console.log(`Tarefas criadas hoje por ${usuario} no padrão 0X_: ${alvo.length}`);
+    console.table(Object.entries(porDemanda).map(([demanda, tarefas]) => ({ demanda, tarefas })));
+    if (!opcoes.apagar) return console.log('%cNada foi apagado. Para apagar: PTP.desfazer({ apagar: true }) ou PTP.desfazer({ apagar: true, manter: ["DMN0005426"] })', 'color:#c60;font-weight:bold');
+    if (!window.confirm(`APAGAR ${alvo.length} tarefa(s) de ${Object.keys(porDemanda).length} demanda(s)?`)) return console.log('Cancelado.');
+    let ok = 0, erro = 0;
+    for (const t of alvo) {
+      try { await api('DELETE', `${CONFIG.tabelaTarefa}/${val(t.sys_id)}`); ok++; }
+      catch (e) {
+        erro++; console.error(`✖ ${disp(t.number)}:`, e.message);
+        if (/ 403 /.test(e.message)) { console.error('Sem permissão para apagar. Parado.'); break; }
+      }
+    }
+    console.log(`%cApagadas: ${ok}, erros: ${erro}.`, 'color:#06c;font-weight:bold');
+  }
+
+  // Volta o Prazo/Status das tarefas que JÁ EXISTIAM e foram alteradas nesta sessão (antes do F5)
+  async function desfazerAlteracoes() {
+    const h = (window.PTP.historico || []);
+    if (!h.length) return console.warn('Nenhuma alteração registrada nesta sessão (o histórico some com F5).');
+    for (const x of h.reverse()) {
+      try { await api('PATCH', `${CONFIG.tabelaTarefa}/${x.tarefaId}`, x.antes); console.log(`↩ ${x.demanda} / ${x.tarefa}`, x.antes); }
+      catch (e) { console.error(`✖ ${x.tarefa}:`, e.message); }
+    }
+    window.PTP.historico = [];
+  }
+
   // Lê tarefas já existentes e mostra qual campo aponta para a demanda (texto "DMN...")
   async function descobrirVinculo() {
     const ts = await api('GET', `${CONFIG.tabelaTarefa}?${qs({ sysparm_query: 'ORDERBYDESCsys_created_on', sysparm_display_value: 'all', sysparm_limit: 20 })}`);
@@ -370,6 +431,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa };
-  console.log('%cRobô PTP v8 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
+  console.log('%cRobô PTP v9 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
