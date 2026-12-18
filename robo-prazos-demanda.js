@@ -19,7 +19,7 @@
 (function () {
   const CONFIG = {
     tabelaDemanda: 'tsp2_demand',   // "Demanda do TeamSpace2" (tabela filha de dmn_demand, onde ficam os campos próprios)
-    tabelaTarefa: 'dmn_demand_task',
+    tabelaTarefa: 'tsp2_demand_task', // confirmado pelo botão Novo(a) da aba Tarefas da demanda
 
     // Quais demandas processar (encoded query). Exemplos:
     //   'numberINDMN0001853,DMN0005426'
@@ -272,6 +272,31 @@
     achados.length ? console.table(achados) : console.warn(`Nenhum campo contém "${texto}".`);
   }
 
+  // Lê tarefas já existentes e mostra qual campo aponta para a demanda (texto "DMN...")
+  async function descobrirVinculo() {
+    const ts = await api('GET', `${CONFIG.tabelaTarefa}?${qs({ sysparm_query: 'ORDERBYDESCsys_created_on', sysparm_display_value: 'all', sysparm_limit: 20 })}`);
+    if (!ts.length) return console.warn(`Nenhuma tarefa existe ainda em ${CONFIG.tabelaTarefa}. Crie uma pelo botão Novo(a) e rode de novo.`);
+    const contagem = {};
+    ts.forEach((t) => Object.entries(t).forEach(([k, v]) => {
+      if (/^DMN\d+/.test(String(disp(v)).trim()) && k !== 'number') {
+        contagem[k] = contagem[k] || { campo: k, tarefas: 0, exemplo: disp(v) };
+        contagem[k].tarefas++;
+      }
+    }));
+    const lista = Object.values(contagem);
+    if (!lista.length) return console.warn('Nenhum campo das tarefas mostra um número DMN. Me mande PTP.inspecionarTarefa() para olhar.');
+    console.log(`Campos que apontam para uma demanda (em ${ts.length} tarefas lidas):`);
+    console.table(lista);
+    console.log(`Hoje o robô usa: CONFIG.campoTarefaDemanda = '${CONFIG.campoTarefaDemanda}'`);
+  }
+
+  // Mostra todos os campos da tarefa mais recente
+  async function inspecionarTarefa() {
+    const [t] = await api('GET', `${CONFIG.tabelaTarefa}?${qs({ sysparm_query: 'ORDERBYDESCsys_created_on', sysparm_display_value: 'all', sysparm_limit: 1 })}`);
+    if (!t) return console.warn('Nenhuma tarefa encontrada.');
+    console.table(Object.entries(t).filter(([, v]) => disp(v)).map(([k, v]) => ({ campo: k, valor: val(v), texto: disp(v) })));
+  }
+
   async function inspecionar(numero) {
     const d = await lerDemanda(numero);
     if (!d) return console.warn('Demanda não encontrada:', numero);
@@ -283,6 +308,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar };
-  console.log('%cRobô PTP v5 carregado. Use: PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa };
+  console.log('%cRobô PTP v6 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
