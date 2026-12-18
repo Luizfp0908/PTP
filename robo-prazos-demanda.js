@@ -45,6 +45,7 @@
 
     // Status de cada tarefa (texto igual ao da lista "Status" do formulário da tarefa)
     atualizarStatus: true,
+    projetoConcluido: true,    // demanda que já virou projeto: todas as tarefas Encerrado (datas desde a criação)
     lerOpcoesStatus: false,    // false = usa os códigos padrão (Novo=1, Em atendimento=2, Encerrado=3, Pendente=-5)
                                // (seu usuário não pode ler a lista de opções: dava erro 403 no console)     // também acerta o Status das tarefas que já existem
     status: {
@@ -200,7 +201,7 @@
     const demandas = await api('GET', CONFIG.tabelaDemanda + '?' + qs({
       sysparm_query: CONFIG.filtroDemandas,
       sysparm_display_value: 'all',
-      sysparm_fields: ['sys_id', 'number', 'short_description', 'sys_created_on', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
+      sysparm_fields: ['sys_id', 'number', 'short_description', 'sys_created_on', 'stage', 'project', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
       sysparm_limit: 2000,
     }));
 
@@ -221,7 +222,10 @@
       const tipo = norm(disp(d[CONFIG.campoTechReview]));
       const etapaTxt = disp(d[CONFIG.campoEtapa]);
       const dias = DIAS[tipo];
-      const iAtual = indiceEtapa(etapaTxt);
+      // demanda que já virou projeto = todas as etapas concluídas
+      const virouProjeto = CONFIG.projetoConcluido && (norm(etapaTxt).includes('projeto')
+        || norm(val(d.stage)) === 'project' || !!val(d.project));
+      const iAtual = virouProjeto ? ETAPAS.length - 1 : indiceEtapa(etapaTxt);
 
       if (!dias) { avisos.push({ demanda: num, motivo: `Tech Review desconhecido: "${disp(d[CONFIG.campoTechReview])}"` }); continue; }
       if (iAtual < 0) { avisos.push({ demanda: num, motivo: `Etapa não mapeada: "${etapaTxt}"` }); continue; }
@@ -270,7 +274,7 @@
         else acao = CONFIG.criarTarefasFaltantes ? 'criar' : 'sem tarefa';
 
         acoes.push({
-          demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: etapaTxt,
+          demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: virouProjeto ? `${etapaTxt} (virou projeto)` : etapaTxt,
           etapa: ETAPAS[k], nomeTarefa: NOMES_TAREFA[k], fase,
           dias: dias[k], prazoNovo: br(data), statusNovo: CONFIG.status[fase],
           tarefa: tarefa ? disp(tarefa.number) : '-', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
@@ -499,5 +503,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v13 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v14 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
