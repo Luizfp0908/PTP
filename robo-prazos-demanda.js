@@ -326,10 +326,7 @@
       let base = CONFIG.ancora;
       if (CONFIG.ancora === 'historico') {
         const transicoes = await lerTransicoes(val(d.sys_id));
-        const desconhecidas = (transicoes || []).filter((t) => t.idx < 0);
-        if (desconhecidas.length) {
-          avisos.push({ demanda: num, motivo: `Histórico com Status desconhecido (valor ${[...new Set(desconhecidas.map((t) => t.valor))].join(', ')}): ignorado. Informe em CONFIG.mapaEstadoDemanda` });
-        }
+        // Status fora das etapas (ex.: 100, 110, 120) são ignorados; vale a data mais recente de cada etapa
         if (transicoes) prazos = prazosPeloHistorico(dias, iAtual, val(d.sys_created_on), transicoes.filter((t) => t.idx >= 0));
         else if (iAtual === 0) prazos = prazosPeloHistorico(dias, 0, val(d.sys_created_on), []); // nunca mudou: começou na criação
         base = prazos ? 'histórico' : 'criação (sem histórico)';
@@ -633,5 +630,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v19 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v20 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
