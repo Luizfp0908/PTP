@@ -384,6 +384,36 @@
     console.log('%cConfira a tabela. Para gravar essas demandas: PTP.executar()', 'color:#0a0;font-weight:bold');
   }
 
+  // Descobre a demanda que está aberta na tela (formulário da demanda)
+  function demandaDaTela() {
+    const frames = [window];
+    try { const f = document.querySelector('iframe#gsft_main, iframe[name="gsft_main"]'); if (f && f.contentWindow) frames.push(f.contentWindow); } catch (e) { /* ignora */ }
+    try { if (window.frames.gsft_main) frames.push(window.frames.gsft_main); } catch (e) { /* ignora */ }
+    for (const w of frames) {
+      try {
+        if (w.g_form && w.g_form.getTableName && /demand/.test(w.g_form.getTableName())) {
+          const id = w.g_form.getUniqueValue();
+          if (id && id !== '-1') return id;
+        }
+      } catch (e) { /* ignora */ }
+    }
+    let url = window.location.href;
+    for (let i = 0; i < 3; i++) { try { url = decodeURIComponent(url); } catch (e) { break; } }
+    const m = url.match(/_demand\.do\?[^#]*?sys_id=([0-9a-f]{32})/i) || url.match(/(?:tsp2|dmn)_demand\/([0-9a-f]{32})/i);
+    return m ? m[1] : null;
+  }
+
+  function usarTela() {
+    const id = demandaDaTela();
+    if (!id) throw new Error('Não achei a demanda aberta. Abra o formulário da demanda (clique no DMN...) e rode de novo.');
+    CONFIG.filtroDemandas = 'sys_id=' + id;
+    return id;
+  }
+
+  // Simula / grava a demanda que está aberta na tela
+  const simularEsta = async () => { usarTela(); return simular(); };
+  const executarEsta = async () => { usarTela(); return executar(); };
+
   const simularLista = async (l) => { usarLista(l); return simular(); };
   const executarLista = async (l) => { usarLista(l); return executar(); };
 
@@ -466,6 +496,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v10 carregado. Use: PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
+  console.log('%cRobô PTP v11 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
