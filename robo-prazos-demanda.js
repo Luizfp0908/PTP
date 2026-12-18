@@ -40,13 +40,17 @@
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
     criarTarefasFaltantes: true,  // true = cria a tarefa da etapa se ela não existir
-    prefixoNovaTarefa: '',     // ex.: 'PTP - ' (usado só ao criar)
     horaPrazo: '12:00:00',     // hora gravada no Prazo (meio-dia evita virar o dia por fuso)
   };
 
   // Ordem das etapas e dias por Tech Review (tabela da planilha)
   const ETAPAS = ['Entrada', 'Arquitetura', 'Classificação', 'Comitê de arquitetura',
     'Validação financeira', 'Governança de TI', 'Aprovação', 'Gov. Financeira', 'Concluído'];
+
+  // Nome com que cada tarefa é criada (mesma ordem de ETAPAS)
+  const NOMES_TAREFA = ['01_Entrada', '02_Detalhamento arquitetura', '03_Classificação',
+    '04_Comitê de Arquitetura', '05_Validação Financeira', '06_Governança de TI',
+    '07_Aprovação', '08_Gov Financeira', '09_Concluído'];
 
   const DIAS = {
     'fast track':   [14, 7, 7, 7, 3, 7, 7, 14, 3],
@@ -58,6 +62,7 @@
   // Outros nomes que podem aparecer no Status / nome da tarefa -> etapa oficial
   const APELIDOS = {
     'detalhamento de arquitetura': 'Arquitetura',
+    'detalhamento arquitetura': 'Arquitetura',
     'comite de arquitetura': 'Comitê de arquitetura',
     'governanca financeira': 'Gov. Financeira',
     'gov financeira': 'Gov. Financeira',
@@ -71,6 +76,9 @@
   const ETAPAS_N = ETAPAS.map(norm);
 
   function indiceEtapa(texto) {
+    // nomes no padrão "01_Entrada", "02_Detalhamento arquitetura"...: usa o número
+    const m = String(texto || '').trim().match(/^0?([1-9])\s*_/);
+    if (m) return Number(m[1]) - 1;
     const t = norm(texto);
     if (!t) return -1;
     const apelido = Object.keys(APELIDOS).find((a) => t.includes(a));
@@ -183,7 +191,7 @@
 
         acoes.push({
           demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: etapaTxt,
-          etapa: ETAPAS[k], fase: k < iAtual ? 'passada' : (k === iAtual ? 'ATUAL' : 'futura'),
+          etapa: ETAPAS[k], nomeTarefa: NOMES_TAREFA[k], fase: k < iAtual ? 'passada' : (k === iAtual ? 'ATUAL' : 'futura'),
           dias: dias[k], prazoNovo: br(data),
           tarefa: tarefa ? disp(tarefa.number) : '-', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
           acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _data: ymd(data),
@@ -219,7 +227,7 @@
         } else if (a.acao === 'criar') {
           const nova = await api('POST', CONFIG.tabelaTarefa, {
             [CONFIG.campoTarefaDemanda]: a._demandaId,
-            [CONFIG.campoTarefaNome]: CONFIG.prefixoNovaTarefa + a.etapa,
+            [CONFIG.campoTarefaNome]: NOMES_TAREFA[ETAPAS.indexOf(a.etapa)],
             [CONFIG.campoTarefaPrazo]: prazo,
           });
           ok++; console.log(`✚ ${a.demanda} / ${nova.number} (${a.etapa}) criada -> ${a.prazoNovo}`);
@@ -263,6 +271,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, simular, executar, inspecionar, procurar };
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar };
   console.log('%cRobô PTP carregado. Use: PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
