@@ -18,7 +18,7 @@
  */
 (function () {
   const CONFIG = {
-    tabelaDemanda: 'dmn_demand',
+    tabelaDemanda: 'tsp2_demand',   // "Demanda do TeamSpace2" (tabela filha de dmn_demand, onde ficam os campos próprios)
     tabelaTarefa: 'dmn_demand_task',
 
     // Quais demandas processar (encoded query). Exemplos:
@@ -28,7 +28,7 @@
 
     // Nomes técnicos dos campos (confira com PTP.inspecionar)
     campoTechReview: 'u_tech_review', // coluna "Tech Review"
-    campoEtapa: 'stage',              // coluna "Status" (pode ser 'u_status' / 'state')
+    campoEtapa: 'state',              // coluna "Status" (confirmado: state = 'Entrada')
     campoTarefaDemanda: 'parent',     // na tarefa, o campo "Primário" que aponta para a demanda
     campoTarefaNome: 'short_description', // "Descrição resumida"
     campoTarefaPrazo: 'due_date',     // "Prazo"
@@ -230,8 +230,30 @@
   }
 
   // Mostra todos os campos (nome técnico, valor, texto) de uma demanda e de suas tarefas
+  async function lerDemanda(numero) {
+    const buscar = (tabela) => api('GET', `${tabela}?${qs({ sysparm_query: 'number=' + numero, sysparm_display_value: 'all', sysparm_limit: 1 })}`).then((r) => r[0]);
+    let d = await buscar(CONFIG.tabelaDemanda).catch(() => null) || await buscar('dmn_demand');
+    // se o registro for de uma tabela filha, relê nela para trazer todos os campos
+    const classe = d && val(d.sys_class_name);
+    if (classe && classe !== CONFIG.tabelaDemanda) {
+      console.log(`A demanda é da tabela "${classe}". Relendo nela...`);
+      d = await buscar(classe);
+    }
+    return d;
+  }
+
+  // Procura um texto (ex.: 'fast') nos campos da demanda, para achar o nome técnico
+  async function procurar(numero, texto) {
+    const d = await lerDemanda(numero);
+    if (!d) return console.warn('Demanda não encontrada:', numero);
+    const t = norm(texto);
+    const achados = Object.entries(d).filter(([k, v]) => norm(disp(v)).includes(t) || norm(val(v)).includes(t) || k.includes(t))
+      .map(([k, v]) => ({ campo: k, valor: val(v), texto: disp(v) }));
+    achados.length ? console.table(achados) : console.warn(`Nenhum campo contém "${texto}".`);
+  }
+
   async function inspecionar(numero) {
-    const [d] = await api('GET', `${CONFIG.tabelaDemanda}?${qs({ sysparm_query: 'number=' + numero, sysparm_display_value: 'all', sysparm_limit: 1 })}`);
+    const d = await lerDemanda(numero);
     if (!d) return console.warn('Demanda não encontrada:', numero);
     const linhas = (o) => Object.entries(o).filter(([, v]) => disp(v)).map(([k, v]) => ({ campo: k, valor: val(v), texto: disp(v) }));
     console.log('DEMANDA', numero); console.table(linhas(d));
@@ -241,6 +263,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, simular, executar, inspecionar };
+  window.PTP = { CONFIG, DIAS, ETAPAS, simular, executar, inspecionar, procurar };
   console.log('%cRobô PTP carregado. Use: PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
