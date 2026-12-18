@@ -45,6 +45,7 @@
 
     // Status de cada tarefa (texto igual ao da lista "Status" do formulário da tarefa)
     atualizarStatus: true,
+    renomearTarefas: true,     // tarefa reconhecida com outro nome (ex.: "Entrada") é renomeada para o padrão (01_Entrada)
     projetoConcluido: true,    // demanda que já virou projeto: todas as tarefas Encerrado (datas desde a criação)
     lerOpcoesStatus: false,    // false = usa os códigos padrão (Novo=1, Em atendimento=2, Encerrado=3, Pendente=-5)
                                // (seu usuário não pode ler a lista de opções: dava erro 403 no console)     // também acerta o Status das tarefas que já existem
@@ -252,6 +253,13 @@
       // etapa em que a demanda deveria estar hoje, pelas datas (a primeira cujo prazo ainda não venceu)
       let iDeveria = prazos.findIndex((p) => ymd(p) >= ymd(dataHoje));
       if (iDeveria < 0) iDeveria = ETAPAS.length - 1;
+      // tarefas que já existem mas cujo nome não corresponde a nenhuma etapa
+      const naoReconhecidas = tarefas.filter((t) => indiceEtapa(disp(t[CONFIG.campoTarefaNome])) < 0);
+      if (naoReconhecidas.length) {
+        avisos.push({ demanda: num, motivo: `Tem ${naoReconhecidas.length} tarefa(s) com nome não reconhecido (o robô cria as etapas ao lado delas): `
+          + naoReconhecidas.map((t) => `"${disp(t[CONFIG.campoTarefaNome])}"`).join(', ') });
+      }
+
       for (let k = 0; k < ETAPAS.length; k++) {
         const data = prazos[k];
         const tarefa = tarefas.find((t) => indiceEtapa(disp(t[CONFIG.campoTarefaNome])) === k);
@@ -264,6 +272,9 @@
         else fase = 'futura';
 
         const mudar = {};
+        if (tarefa && CONFIG.renomearTarefas && disp(tarefa[CONFIG.campoTarefaNome]).trim() !== NOMES_TAREFA[k]) {
+          mudar[CONFIG.campoTarefaNome] = NOMES_TAREFA[k];
+        }
         if (!tarefa || !prazoAtual || CONFIG.sobrescreverPrazo) mudar[CONFIG.campoTarefaPrazo] = `${ymd(data)} ${CONFIG.horaPrazo}`;
         if (!tarefa || (CONFIG.atualizarStatus && val(tarefa[CONFIG.campoTarefaStatus]) !== valores[fase])) {
           mudar[CONFIG.campoTarefaStatus] = valores[fase];
@@ -277,7 +288,7 @@
           demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: virouProjeto ? `${etapaTxt} (virou projeto)` : etapaTxt,
           etapa: ETAPAS[k], nomeTarefa: NOMES_TAREFA[k], fase,
           dias: dias[k], prazoNovo: br(data), statusNovo: CONFIG.status[fase],
-          tarefa: tarefa ? disp(tarefa.number) : '-', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
+          tarefa: tarefa ? disp(tarefa.number) : '-', nomeAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaNome]) : '', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
           statusAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaStatus]) : '',
           acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _mudar: mudar,
         });
@@ -291,7 +302,7 @@
     if (avisos.length) {
       const porMotivo = {};
       avisos.forEach((a) => { porMotivo[a.motivo] = (porMotivo[a.motivo] || 0) + 1; });
-      console.warn(`${avisos.length} demanda(s) ignorada(s). Resumo dos motivos:`);
+      console.warn(`${avisos.length} aviso(s) (demandas ignoradas ou com tarefas de nome diferente). Resumo:`);
       console.table(Object.entries(porMotivo).map(([motivo, demandas]) => ({ motivo, demandas })).sort((a, b) => b.demandas - a.demandas));
       console.log('Lista completa: PTP.ultimoPlano.avisos');
     }
@@ -321,7 +332,8 @@
     window.PTP.historico = window.PTP.historico || [];
     let ok = 0, erro = 0;
     for (const a of plano.acoes) {
-      const resumo = Object.keys(a._mudar).map((c) => c === CONFIG.campoTarefaPrazo ? a.prazoNovo : a.statusNovo).join(' / ');
+      const resumo = Object.keys(a._mudar).map((c) => (c === CONFIG.campoTarefaPrazo ? a.prazoNovo
+        : c === CONFIG.campoTarefaNome ? `nome "${a.nomeTarefa}"` : a.statusNovo)).join(' / ');
       try {
         if (a.acao === 'atualizar') {
           const antes = await api('GET', `${CONFIG.tabelaTarefa}/${a._tarefaId}?${qs({ sysparm_fields: Object.keys(a._mudar).join(',') })}`);
@@ -503,5 +515,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v14 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v15 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
