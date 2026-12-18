@@ -432,6 +432,11 @@
   const simularEsta = async () => { usarTela(); return simular(); };
   const executarEsta = async () => { usarTela(); return executar(); };
 
+  // Todas as demandas ativas do workstream principal PTP - Plan to Produce
+  const FILTRO_PTP = 'active=true^u_principal_workstream=plan_to_produce';
+  const simularPTP = async () => { CONFIG.filtroDemandas = FILTRO_PTP; return simular(); };
+  const executarPTP = async () => { CONFIG.filtroDemandas = FILTRO_PTP; return executar(); };
+
   const simularLista = async (l) => { usarLista(l); return simular(); };
   const executarLista = async (l) => { usarLista(l); return executar(); };
 
@@ -514,6 +519,6 @@
     if (!ts.length) console.log('Nenhuma tarefa encontrada com', CONFIG.campoTarefaDemanda, '=', disp(d.number));
   }
 
-  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v15 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
+  console.log('%cRobô PTP v16 carregado. Todas do PTP: PTP.simularPTP() / PTP.executarPTP() | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
