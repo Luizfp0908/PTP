@@ -10,7 +10,9 @@
  *
  * Regra: lê o "Tech Review" e a etapa atual ("Status") da demanda e calcula o "Prazo" de TODAS
  * as etapas (as já passadas ficam com datas no passado). Cria a tarefa da etapa se ela não existir.
- * Âncora padrão ('etapaAtualHoje'): a etapa atual começa na data base (hoje).
+ * Âncora padrão ('criacao'): a Entrada começa na data de criação da demanda e tudo é somado
+ *   para frente (mostra o atraso real; etapa onde deveria estar = Pendente).
+ * Âncora 'etapaAtualHoje': a etapa atual começa na data base (hoje).
  *   - etapas seguintes: soma os dias para frente;
  *   - etapas anteriores: volta para trás (a anterior termina hoje, a de antes termina hoje - dias da anterior...).
  * Status das tarefas: etapas passadas = Encerrado, etapa atual = Em atendimento,
@@ -48,7 +50,7 @@
     dataBase: 'hoje',          // 'hoje' ou 'AAAA-MM-DD'
     // 'etapaAtualHoje' = etapa atual começa na dataBase; anteriores calculadas para trás.
     // 'criacao'        = Entrada começa na data de criação da demanda e tudo é somado para frente.
-    ancora: 'etapaAtualHoje',
+    ancora: 'criacao',
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
     criarTarefasFaltantes: true,  // true = cria a tarefa da etapa se ela não existir
@@ -369,5 +371,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa };
-  console.log('%cRobô PTP v7 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v8 carregado. Use: PTP.descobrirVinculo() | PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
