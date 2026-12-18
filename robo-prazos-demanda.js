@@ -238,7 +238,13 @@
           });
           ok++; console.log(`✚ ${a.demanda} / ${nova.number} (${a.etapa}) criada -> ${a.prazoNovo}`);
         }
-      } catch (e) { erro++; console.error(`✖ ${a.demanda} / ${a.etapa}:`, e.message); }
+      } catch (e) {
+        erro++; console.error(`✖ ${a.demanda} / ${a.etapa}:`, e.message);
+        if (/ 403 /.test(e.message)) { // sem permissão: não adianta continuar
+          console.error('Parado: seu usuário não tem permissão para isso nessa tabela. Nada mais foi tentado.');
+          break;
+        }
+      }
     }
     console.log(`%cConcluído: ${ok} gravado(s), ${erro} erro(s).`, 'color:#06c;font-weight:bold');
   }
@@ -278,5 +284,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simular, executar, inspecionar, procurar };
-  console.log('%cRobô PTP v4 carregado. Use: PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v5 carregado. Use: PTP.procurar("DMN0005426","fast") | PTP.inspecionar("DMN0005426") | PTP.simular() | PTP.executar()', 'color:#0a0;font-weight:bold');
 })();
