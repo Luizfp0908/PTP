@@ -44,7 +44,9 @@
     campoTarefaStatus: 'state',       // "Status" da tarefa
 
     // Status de cada tarefa (texto igual ao da lista "Status" do formulário da tarefa)
-    atualizarStatus: true,     // também acerta o Status das tarefas que já existem
+    atualizarStatus: true,
+    lerOpcoesStatus: false,    // false = usa os códigos padrão (Novo=1, Em atendimento=2, Encerrado=3, Pendente=-5)
+                               // (seu usuário não pode ler a lista de opções: dava erro 403 no console)     // também acerta o Status das tarefas que já existem
     status: {
       passada: 'Encerrado',        // etapas que já passaram
       atual: 'Em atendimento',     // etapa em que a demanda está
@@ -170,7 +172,7 @@
   async function carregarOpcoesStatus() {
     if (opcoesStatus) return opcoesStatus;
     let lista = [];
-    for (const tabela of [CONFIG.tabelaTarefa, 'dmn_demand_task', 'planned_task', 'task']) {
+    if (CONFIG.lerOpcoesStatus) for (const tabela of [CONFIG.tabelaTarefa, 'dmn_demand_task', 'planned_task', 'task']) {
       try {
         lista = await api('GET', `sys_choice?${qs({ sysparm_query: `name=${tabela}^element=${CONFIG.campoTarefaStatus}^inactive=false`, sysparm_fields: 'label,value,language', sysparm_limit: 200 })}`);
       } catch (e) { lista = []; }
@@ -497,5 +499,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v11 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v12 carregado. Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
