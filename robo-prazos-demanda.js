@@ -418,7 +418,7 @@
       return console.log('Cancelado. Nada foi gravado.');
     }
     // guarda os valores antigos das tarefas alteradas, para poder desfazer
-    window.PTP.historico = window.PTP.historico || [];
+    window.PTP.alteracoes = window.PTP.alteracoes || [];
     let ok = 0, erro = 0;
     for (const a of plano.acoes) {
       const resumo = Object.keys(a._mudar).map((c) => (c === CONFIG.campoTarefaPrazo ? a.prazoNovo
@@ -427,7 +427,7 @@
         if (a.acao === 'atualizar') {
           const antes = await api('GET', `${CONFIG.tabelaTarefa}/${a._tarefaId}?${qs({ sysparm_fields: Object.keys(a._mudar).join(',') })}`);
           await api('PATCH', `${CONFIG.tabelaTarefa}/${a._tarefaId}`, a._mudar);
-          window.PTP.historico.push({ tarefaId: a._tarefaId, tarefa: a.tarefa, demanda: a.demanda, antes });
+          window.PTP.alteracoes.push({ tarefaId: a._tarefaId, tarefa: a.tarefa, demanda: a.demanda, antes });
           ok++; console.log(`✔ ${a.demanda} / ${a.tarefa} (${a.nomeTarefa}) -> ${resumo}`);
         } else if (a.acao === 'criar') {
           const nova = await api('POST', CONFIG.tabelaTarefa, {
@@ -581,13 +581,13 @@
 
   // Volta o Prazo/Status das tarefas que JÁ EXISTIAM e foram alteradas nesta sessão (antes do F5)
   async function desfazerAlteracoes() {
-    const h = (window.PTP.historico || []);
+    const h = (window.PTP.alteracoes || []);
     if (!h.length) return console.warn('Nenhuma alteração registrada nesta sessão (o histórico some com F5).');
     for (const x of h.reverse()) {
       try { await api('PATCH', `${CONFIG.tabelaTarefa}/${x.tarefaId}`, x.antes); console.log(`↩ ${x.demanda} / ${x.tarefa}`, x.antes); }
       catch (e) { console.error(`✖ ${x.tarefa}:`, e.message); }
     }
-    window.PTP.historico = [];
+    window.PTP.alteracoes = [];
   }
 
   // Mostra as mudanças de Status que o robô consegue ler de uma demanda
@@ -637,5 +637,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v21 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v22 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
