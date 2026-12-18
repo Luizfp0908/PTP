@@ -8,10 +8,13 @@
  *   4. PTP.simular()                  -> mostra no console o que SERIA feito (não grava nada).
  *   5. PTP.executar()                 -> grava os prazos nas tarefas.
  *
- * Regra: lê o "Tech Review" e a etapa atual ("Status") da demanda. A partir da etapa atual,
- * soma os dias da tabela abaixo, etapa a etapa, e preenche o "Prazo" da tarefa de cada etapa.
- * Ex.: Fast Track em "Entrada", base = hoje:
- *      Entrada = hoje+14, Arquitetura = +7 (21), Classificação = +7 (28) ...
+ * Regra: lê o "Tech Review" e a etapa atual ("Status") da demanda e calcula o "Prazo" de TODAS
+ * as etapas (as já passadas ficam com datas no passado). Cria a tarefa da etapa se ela não existir.
+ * Âncora padrão ('etapaAtualHoje'): a etapa atual começa na data base (hoje).
+ *   - etapas seguintes: soma os dias para frente;
+ *   - etapas anteriores: volta para trás (a anterior termina hoje, a de antes termina hoje - dias da anterior...).
+ * Ex.: Padrão em "Classificação" (Entrada 30, Arquitetura 14, Classificação 30), hoje = 18/12:
+ *      Entrada = 04/12, Arquitetura = 18/12, Classificação = 17/01, Comitê = 24/01 ...
  */
 (function () {
   const CONFIG = {
@@ -31,9 +34,12 @@
     campoTarefaPrazo: 'due_date',     // "Prazo"
 
     dataBase: 'hoje',          // 'hoje' ou 'AAAA-MM-DD'
+    // 'etapaAtualHoje' = etapa atual começa na dataBase; anteriores calculadas para trás.
+    // 'criacao'        = Entrada começa na data de criação da demanda e tudo é somado para frente.
+    ancora: 'etapaAtualHoje',
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: false,  // false = só preenche tarefas com Prazo vazio
-    criarTarefasFaltantes: false, // true = cria a tarefa da etapa se ela não existir
+    criarTarefasFaltantes: true,  // true = cria a tarefa da etapa se ela não existir
     prefixoNovaTarefa: '',     // ex.: 'PTP - ' (usado só ao criar)
     horaPrazo: '12:00:00',     // hora gravada no Prazo (meio-dia evita virar o dia por fuso)
   };
@@ -103,11 +109,30 @@
     const d = new Date(); d.setHours(12, 0, 0, 0); return d;
   }
 
-  function somarDias(data, n) {
+  function somarDias(data, n) { // n negativo = volta no tempo
     const d = new Date(data);
     if (!CONFIG.diasUteis) { d.setDate(d.getDate() + n); return d; }
-    while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) n--; }
+    const passo = n < 0 ? -1 : 1;
+    let falta = Math.abs(n);
+    while (falta > 0) { d.setDate(d.getDate() + passo); if (d.getDay() !== 0 && d.getDay() !== 6) falta--; }
     return d;
+  }
+
+  // Prazo (data final) de cada etapa
+  function calcularPrazos(dias, iAtual, dataCriacao) {
+    const prazos = new Array(ETAPAS.length);
+    if (CONFIG.ancora === 'criacao') {
+      const ini = new Date(String(dataCriacao).slice(0, 10) + 'T12:00:00');
+      let d = isNaN(ini) ? hoje() : ini;
+      for (let k = 0; k < ETAPAS.length; k++) { d = somarDias(d, dias[k]); prazos[k] = d; }
+      return prazos;
+    }
+    const inicioAtual = hoje();
+    let d = inicioAtual;
+    for (let k = iAtual; k < ETAPAS.length; k++) { d = somarDias(d, dias[k]); prazos[k] = d; }
+    d = inicioAtual; // etapa anterior termina quando a atual começa
+    for (let k = iAtual - 1; k >= 0; k--) { prazos[k] = d; d = somarDias(d, -dias[k]); }
+    return prazos;
   }
 
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -118,7 +143,7 @@
     const demandas = await api('GET', CONFIG.tabelaDemanda + '?' + qs({
       sysparm_query: CONFIG.filtroDemandas,
       sysparm_display_value: 'all',
-      sysparm_fields: ['sys_id', 'number', 'short_description', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
+      sysparm_fields: ['sys_id', 'number', 'short_description', 'sys_created_on', CONFIG.campoTechReview, CONFIG.campoEtapa].join(','),
       sysparm_limit: 500,
     }));
 
@@ -147,9 +172,9 @@
         continue;
       }
 
-      let data = hoje();
-      for (let k = iAtual; k < ETAPAS.length; k++) {
-        data = somarDias(data, dias[k]);
+      const prazos = calcularPrazos(dias, iAtual, val(d.sys_created_on));
+      for (let k = 0; k < ETAPAS.length; k++) {
+        const data = prazos[k];
         const tarefa = tarefas.find((t) => indiceEtapa(disp(t[CONFIG.campoTarefaNome])) === k);
         const prazoAtual = tarefa ? val(tarefa[CONFIG.campoTarefaPrazo]) : '';
         let acao;
@@ -158,7 +183,8 @@
 
         acoes.push({
           demanda: num, techReview: disp(d[CONFIG.campoTechReview]), etapaAtual: etapaTxt,
-          etapa: ETAPAS[k], dias: dias[k], prazoNovo: br(data),
+          etapa: ETAPAS[k], fase: k < iAtual ? 'passada' : (k === iAtual ? 'ATUAL' : 'futura'),
+          dias: dias[k], prazoNovo: br(data),
           tarefa: tarefa ? disp(tarefa.number) : '-', prazoAtual: tarefa ? disp(tarefa[CONFIG.campoTarefaPrazo]) : '',
           acao, _demandaId: val(d.sys_id), _tarefaId: tarefa ? val(tarefa.sys_id) : null, _data: ymd(data),
         });
