@@ -67,7 +67,7 @@
     ancora: 'historico',
     // true = a etapa atual vence em HOJE + dias da tabela (ex.: Fast Track em Entrada = hoje + 14)
     //        e as próximas somam os dias da tabela a partir daí; as passadas seguem o histórico
-    etapaAtualAPartirDeHoje: true,
+    etapaAtualAPartirDeHoje: false,
     // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
     // Para demanda sem histórico: data em que entrou na etapa atual, ex.: { 'DMN0004282': '2026-10-15' }
     inicioEtapaAtual: {},
@@ -681,5 +681,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v26 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v27 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
