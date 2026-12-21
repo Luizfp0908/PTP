@@ -578,7 +578,6 @@ body.still *{transition-duration:0s!important}
       <p class="prose" id="gtP"></p></div>
     <div class="card box">
       <div class="gt-ctl">
-        <div class="seg" id="gtView" role="group" aria-label="Visão da linha do tempo"><button aria-pressed="true" data-v="mac">Visão macro</button><button aria-pressed="false" data-v="det">Visão detalhada (etapas)</button></div>
         <div class="seg" id="gtScope" role="group" aria-label="Itens na linha do tempo"><button aria-pressed="true" data-s="open">Em aberto</button><button aria-pressed="false" data-s="all">Inclui concluídos</button></div>
       </div>
       <div class="gt-ws"><span class="lab" id="gtWsL">Workstream</span><div class="chips" id="gtWs" role="group" aria-labelledby="gtWsL"></div></div>
@@ -857,7 +856,7 @@ function renderDiag(){
     ['Sem orçamento PEP/OE','O custo compara realizado com planejado, só nos projetos com realizado lançado.',`${C.filter(p=>p.orc>0).length} de ${C.length} com realizado`,'Orçamento total PEP/OE na exportação'],
     ['Sem pedidos de mudança (CR)','Não dá para ver quanto cada projeto mudou de prazo, custo ou escopo.','0 CRs nos CSVs','Exportação da tabela de CRs (PCR) com data, categoria e impacto'],
     ['Sem vínculo projeto e demanda','A ligação foi feita pelo PEP ou pelo título.',`${META.link.sem} ${pl(META.link.sem,'projeto')} sem demanda achada`,'Número da demanda de origem na exportação de projetos'],
-    ['Sem tarefas das etapas da demanda','A visão detalhada da linha do tempo fica vazia.',`${META.etapas_n} demandas com etapas`,'Exportação das tarefas da demanda (etapa, prazo, status)'],
+    ['Sem tarefas das etapas da demanda','A linha do tempo mostra só a visão macro, sem as datas de cada etapa.',`${META.etapas_n} demandas com etapas`,'Exportação das tarefas da demanda (etapa, prazo, status)'],
     ['Status report vazio','Sem resumo executivo nem comentários de prazo, custo e escopo.',`${META.csv.status} status reports`,'Exportação do status report com a última versão de cada projeto'],
   ];
   $('dgG').innerHTML=`<thead><tr><th>Lacuna</th><th>Efeito na análise</th><th class="r">Tamanho hoje</th><th>O que pedir no ServiceNow</th></tr></thead><tbody>`+L.map((r,i)=>`<tr class="fu" style="animation-delay:${i*35}ms"><td class="nmc">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="r">${esc(r[2])}</td><td><span class="tag">${esc(r[3])}</span></td></tr>`).join('')+'</tbody>';
@@ -916,7 +915,7 @@ function renderGantt(){
     :`${nAll} ${pl(nAll,'item','itens')} na linha do tempo${scopeTxt}: ${nVenc} ${pl(nVenc,'demanda vencida','demandas vencidas')} e ${nLate} ${pl(nLate,'projeto ativo atrasado','projetos ativos atrasados')}`;
   $('gtP').innerHTML=det
     ?`Cada trecho da barra é uma etapa da demanda, do prazo da etapa anterior até o seu prazo, com o status das tarefas no TeamSpace2 (extração de ${esc(META.etapas_ext||'—')}). O contorno marca a etapa atual; vermelho é prazo vencido com a etapa aberta. A barra azul-marinho é o projeto, da conclusão das tarefas até o término previsto.`
-    :`Barra hachurada é a demanda, com a etapa atual escrita: verde no prazo, vermelha vencida. Nas demandas com etapas detalhadas (PTP), ela vai da primeira à última tarefa e o vencimento é o da etapa atual; nas demais, vai da abertura ao início previsto do projeto. Azul-marinho é o projeto, com a duração em meses. Clique numa linha para ver o detalhe.`;
+    :`Barra hachurada é a demanda, com a etapa atual escrita: verde no prazo, vermelha vencida. Ela vai da abertura da demanda ao início previsto do projeto; vencida é a que passou do início previsto sem virar projeto. Azul-marinho é o projeto, com a duração em meses. Clique numa linha para ver o detalhe.`;
   $('gtL').innerHTML=det
     ?`<span><i class="gt-sw" style="--c:#2E9E5B"></i>Etapa encerrada</span><span><i class="gt-sw gt-ok"></i>Em atendimento ou pendente</span><span><i class="gt-sw gt-late"></i>Aberta com prazo vencido</span><span><i class="gt-sw gt-none"></i>Etapa nova</span><span><i class="gt-sw" style="--c:#36557F"></i>Projeto</span><span>◆ Deliberada</span><span><i class="gt-dash"></i>Hoje (${fdt(HOJE)})</span>`
     :`<span><i class="gt-sw gt-ok"></i>Demanda no prazo</span><span><i class="gt-sw gt-late"></i>Demanda vencida</span><span><i class="gt-sw" style="--c:#36557F"></i>Projeto (meses)</span><span><i class="gt-sw" style="--c:#A9B8CC"></i>Projeto concluído</span><span><i class="gt-sw gt-none"></i>Sem datas de projeto</span><span>◆ Deliberada</span><span><i class="gt-dash"></i>Hoje (${fdt(HOJE)})</span>`;
@@ -1017,7 +1016,6 @@ function renderGantt(){
   const mb=$('gtMore');if(nAll<=GT_CAP)mb.hidden=true;else{mb.hidden=false;mb.textContent=GT_OPEN?'Mostrar menos':`Ver todos os ${nAll} itens`}
 }
 const gtSeg=(id,key,set)=>$(id).addEventListener('click',e=>{const b=e.target.closest('['+key+']');if(!b)return;set(b.getAttribute(key));$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderGantt()});
-gtSeg('gtView','data-v',v=>{GT_VIEW=v;GT_OPEN=false});
 gtSeg('gtScope','data-s',v=>{GT_SCOPE=v});
 $('gtWs').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b||b.disabled)return;GT_WS=b.dataset.w||null;GT_OPEN=false;renderGantt()});
 $('gtMore').addEventListener('click',()=>{GT_OPEN=!GT_OPEN;renderGantt()});
@@ -1264,7 +1262,7 @@ function renderPre(){
   <div class="card"><h3>Régua de risco</h3><table class="wt"><tr><td>Ativo atrasado</td><td>3</td></tr><tr><td>Fim vencido há até 59 dias / 60 a 179 / 180 ou mais</td><td>1 / 2 / 3</td></tr><tr><td>Paralisado</td><td>3</td></tr><tr><td>SPI vermelho</td><td>2</td></tr><tr><td>CPI abaixo de 0,9</td><td>1</td></tr><tr><td>Realizado acima do planejado</td><td>2</td></tr><tr><td>Avanço 10 p.p. ou mais abaixo do planejado</td><td>2</td></tr></table><p class="note" style="margin-top:8px">Risco alto, no semáforo: 6 pontos ou mais.</p></div>
   <div class="card"><h3>Régua de porte</h3><p>Três critérios, de 1 a 3 pontos cada:</p><ul><li>Investimento: até R$ 300 mil, até R$ 1,8 mi, acima.</li><li>Prazo: até 6 meses, até 12 meses, acima.</li><li>Complexidade pelo Tech Review: Fast Track 1; Simplificado ou Estudo 2; Padrão 3.</li></ul><p style="margin-top:6px">Soma 3 a 4 é P, 5 a 6 é M, 7 a 9 é G. Critério sem dado conta 2 pontos (marcado 2*).</p></div>
   <div class="card"><h3>Semáforo por frente</h3><ul><li>Prazo: ativos atrasados sobre ativos. Até 25% saudável, até 50% atenção, acima crítico.</li><li>Risco: ativos com 6 pontos ou mais. Até 10%, até 25%, acima.</li><li>Custo: realizado acima do planejado sobre projetos com realizado. Nenhum, até 20%, acima.</li><li>Avanço: ativos 10 p.p. ou mais abaixo do planejado. Até 10%, até 25%, acima.</li></ul></div>
-  <div class="card"><h3>Linha do tempo</h3><p>Visão macro: demanda da abertura ao início previsto do projeto; projeto do início ao fim planejado. Visão detalhada: precisa do CSV de tarefas da demanda (colunas demanda, etapa, prazo, status), que ainda não veio na exportação.</p></div>
+  <div class="card"><h3>Linha do tempo</h3><p>Visão macro: demanda da abertura ao início previsto do projeto; projeto do início ao fim planejado. As datas de cada etapa da demanda não vêm nos CSVs, por isso não há visão detalhada.</p></div>
   <div class="card"><h3>Encaminhamentos</h3><p>Os cartões "Para deliberação" são sugestões derivadas da base, não decisões tomadas. Listam até três casos de maior peso.</p></div>`;
 }
 
