@@ -237,7 +237,7 @@ for d in dem_rows:
         'ano': int((prev or fim or HOJE)[:4]),
         'delib': 'Sim' if d['u_prioritized'] == 'true' else 'Não',
         'ddelib': date(d['u_date_it_was_prioritized']) if d['u_date_it_was_prioritized'] else None,
-        'criada': date(d['opened_at']), 'fimdem': fim, 'proj': None, 'pn': None, 'ini': None, 'fim': None,
+        'criada': date(d['opened_at']), 'fimdem': fim, 'dini': ini, 'proj': None, 'pn': None, 'ini': None, 'fim': None,
         'fase': None, 'grupo': None, 'sit': None, 'status': STATUS.get(d['state'], d['state']), 'prev': prev,
         'etapa': etapa, 'motivo': o.get('motivo') if o.get('etapa') == etapa and o.get('motivo') else MOTIVO.get(d['state'], 'Sem motivo registrado'),
         'bt': bt, 'orc': bt.startswith('Previsto'), 'inv': inv, 'invsrc': 'demanda (custo total planejado)',
