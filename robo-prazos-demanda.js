@@ -68,6 +68,8 @@
     // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
     // Para demanda sem histórico: data em que entrou na etapa atual, ex.: { 'DMN0004282': '2026-10-15' }
     inicioEtapaAtual: {},
+    // Histórico à mão quando o robô não consegue ler as Atividades: { 'DMN...': { 'Etapa': 'AAAA-MM-DD', ... } }
+    historicoManual: {},
     mapaEstadoDemanda: { '10': 'Entrada', '20': 'Detalhamento de arquitetura', '30': 'Classificação', '40': 'Comitê de arquitetura', '-4': 'Validação financeira' },
     diasUteis: false,          // true = pula sábado e domingo
     sobrescreverPrazo: true,   // true = recalcula o Prazo mesmo se já estiver preenchido (false = só preenche vazios)
@@ -195,29 +197,43 @@
     return t ? semRepetidas(t) : t;
   }
 
+  const diagnostico = {}; // demandaId -> o que cada fonte respondeu (para PTP.historico)
+  const paraData = (s) => { const x = new Date(String(s).replace(' ', 'T') + 'Z'); x.setHours(12, 0, 0, 0); return x; };
+
   async function lerTransicoesBrutas(demandaId) {
-    const paraData = (s) => { const x = new Date(String(s).replace(' ', 'T') + 'Z'); x.setHours(12, 0, 0, 0); return x; };
-    if (!semAcesso.audit) {
+    const diag = diagnostico[demandaId] = [];
+    const consultas = [
+      // sys_audit: com o nome da tabela (usa o índice tablename+documentkey; sem ele a consulta pode estourar o tempo)
+      ['sys_audit', `tablenameIN${CONFIG.tabelaDemanda},dmn_demand^documentkey=${demandaId}^fieldname=${CONFIG.campoEtapa}^ORDERBYsys_created_on`, 'newvalue,sys_created_on'],
+      ['sys_audit', `documentkey=${demandaId}^fieldname=${CONFIG.campoEtapa}^ORDERBYsys_created_on`, 'newvalue,sys_created_on'],
+      // sys_history_line: é o que alimenta a tela de Atividades
+      ['sys_history_line', `set.id=${demandaId}^field=${CONFIG.campoEtapa}^ORDERBYupdate_time`, 'new,new_value,update_time'],
+    ];
+    for (const [tabela, query, campos] of consultas) {
+      if (semAcesso[tabela]) { diag.push({ fonte: tabela, resultado: 'sem permissão (403)' }); continue; }
       try {
-        const lista = await api('GET', `sys_audit?${qs({
-          sysparm_query: `documentkey=${demandaId}^fieldname=${CONFIG.campoEtapa}^ORDERBYsys_created_on`,
-          sysparm_fields: 'newvalue,sys_created_on', sysparm_limit: 500 })}`);
-        if (lista.length) {
+        const lista = await api('GET', `${tabela}?${qs({ sysparm_query: query, sysparm_fields: campos, sysparm_limit: 500 })}`);
+        diag.push({ fonte: tabela, resultado: `${lista.length} registro(s)` });
+        if (!lista.length) continue;
+        if (tabela === 'sys_audit') {
           return lista.map((a) => ({ idx: indiceEtapa(CONFIG.mapaEstadoDemanda[a.newvalue] || a.newvalue), valor: a.newvalue, data: paraData(a.sys_created_on) }));
         }
-      } catch (e) { if (/ 403 /.test(e.message)) semAcesso.audit = true; }
-    }
-    if (!semAcesso.historia) {
-      try {
-        const lista = await api('GET', `sys_history_line?${qs({
-          sysparm_query: `set.id=${demandaId}^field=${CONFIG.campoEtapa}^ORDERBYupdate_time`,
-          sysparm_fields: 'new,new_value,update_time', sysparm_limit: 500 })}`);
-        if (lista.length) {
-          return lista.map((a) => ({ idx: indiceEtapa(a.new || CONFIG.mapaEstadoDemanda[a.new_value]), valor: a.new_value, data: paraData(a.update_time) }));
-        }
-      } catch (e) { if (/ 403 /.test(e.message)) semAcesso.historia = true; }
+        return lista.map((a) => ({ idx: indiceEtapa(a.new || CONFIG.mapaEstadoDemanda[a.new_value]), valor: a.new_value, data: paraData(a.update_time) }));
+      } catch (e) {
+        if (/ 403 /.test(e.message)) semAcesso[tabela] = true;
+        diag.push({ fonte: tabela, resultado: 'erro ' + e.message.split('->').pop().trim().slice(0, 200) });
+      }
     }
     return null;
+  }
+
+  // Histórico informado à mão (copiado da tela de Atividades), ex.:
+  //   PTP.CONFIG.historicoManual['DMN0004282'] = { 'Validação financeira': '2026-11-03', 'Governança de TI': '2026-11-04' }
+  function transicoesManuais(numero) {
+    const h = CONFIG.historicoManual[numero];
+    if (!h) return null;
+    return Object.entries(h).map(([etapa, data]) => ({ idx: indiceEtapa(etapa), valor: etapa, data: new Date(data + 'T12:00:00') }))
+      .filter((t) => t.idx >= 0).sort((a, b) => a.data - b.data);
   }
 
   function calcularPrazos(dias, iAtual, dataCriacao) {
@@ -341,11 +357,20 @@
         for (let k = iAtual - 1; k >= 0; k--) { prazos[k] = volta; volta = somarDias(volta, -dias[k]); }
         base = 'data manual';
       } else if (CONFIG.ancora === 'historico') {
-        const transicoes = await lerTransicoes(val(d.sys_id));
+        const manuais = transicoesManuais(num);
+        const transicoes = manuais || await lerTransicoes(val(d.sys_id));
         // Status fora das etapas (ex.: 100, 110, 120) são ignorados; vale a data mais recente de cada etapa
         if (transicoes) prazos = prazosPeloHistorico(dias, iAtual, val(d.sys_created_on), transicoes.filter((t) => t.idx >= 0));
         else if (iAtual === 0) prazos = prazosPeloHistorico(dias, 0, val(d.sys_created_on), []); // nunca mudou: começou na criação
-        base = prazos ? 'histórico' : 'criação (sem histórico)';
+        base = prazos ? (manuais ? 'histórico manual' : 'histórico') : 'criação (sem histórico)';
+        // etapas antes da primeira data conhecida (histórico incompleto): estimadas para trás pela tabelinha
+        if (prazos && transicoes && transicoes.length) {
+          const primeira = transicoes.filter((t) => t.idx >= 0)[0];
+          if (primeira && manuais) {
+            let volta = primeira.data;
+            for (let k = primeira.idx - 1; k >= 0; k--) { prazos[k] = volta; volta = somarDias(volta, -dias[k]); }
+          }
+        }
       }
       if (!prazos) prazos = calcularPrazos(dias, iAtual, val(d.sys_created_on));
       // etapa em que a demanda deveria estar hoje, pelas datas (a primeira cujo prazo ainda não venceu)
@@ -604,8 +629,9 @@
   async function historico(numero) {
     const d = await lerDemanda(numero);
     if (!d) return console.warn('Demanda não encontrada:', numero);
-    const t = await lerTransicoes(val(d.sys_id));
-    if (!t) return console.warn('Não consegui ler o histórico (sem permissão em sys_audit e sys_history_line, ou sem mudanças). Vai usar a data de criação.', semAcesso);
+    const t = transicoesManuais(numero) || await lerTransicoes(val(d.sys_id));
+    if (diagnostico[val(d.sys_id)]) { console.log('O que cada fonte de histórico respondeu:'); console.table(diagnostico[val(d.sys_id)]); }
+    if (!t) return console.warn('Não consegui ler o histórico. Copie as datas da tela de Atividades em PTP.CONFIG.historicoManual (veja o arquivo) ou será usada a data de criação.');
     console.log(`${numero}: criada em ${disp(d.sys_created_on)}. Mudanças de Status:`);
     console.table(t.map((x) => ({ data: br(x.data), valor: x.valor, etapa: x.idx >= 0 ? ETAPAS[x.idx] : '?? (desconhecida)' })));
   }
@@ -647,5 +673,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v23 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v24 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
