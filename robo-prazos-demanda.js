@@ -65,9 +65,6 @@
     //   em que entrou nela, e os prazos seguintes são somados a partir daí.
     //   Se não conseguir ler o histórico de uma demanda, usa 'criacao' para ela.
     ancora: 'historico',
-    // true = a etapa atual recebe a data de HOJE e as próximas seguem a previsão da tabela a partir de hoje
-    //        (as etapas passadas continuam com as datas reais do histórico)
-    etapaAtualHoje: true,
     // valor interno do Status da demanda -> etapa (usado ao ler o histórico; completado sozinho com o que o robô vê)
     // Para demanda sem histórico: data em que entrou na etapa atual, ex.: { 'DMN0004282': '2026-10-15' }
     inicioEtapaAtual: {},
@@ -376,11 +373,6 @@
         }
       }
       if (!prazos) prazos = calcularPrazos(dias, iAtual, val(d.sys_created_on));
-      if (CONFIG.etapaAtualHoje && iAtual < ETAPAS.length - 1) {
-        prazos[iAtual] = dataHoje;
-        for (let k = iAtual + 1; k < ETAPAS.length; k++) prazos[k] = somarDias(prazos[k - 1], dias[k]);
-        for (let k = 0; k < iAtual; k++) if (prazos[k] > dataHoje) prazos[k] = dataHoje; // etapa passada não termina depois de hoje
-      }
       // etapa em que a demanda deveria estar hoje, pelas datas (a primeira cujo prazo ainda não venceu)
       let iDeveria = prazos.findIndex((p) => ymd(p) >= ymd(dataHoje));
       if (iDeveria < 0) iDeveria = ETAPAS.length - 1;
@@ -681,5 +673,5 @@
   }
 
   window.PTP = { CONFIG, DIAS, ETAPAS, NOMES_TAREFA, historico, workstreams, simularGrupo, executarGrupo, simularPTP, executarPTP, simularEsta, executarEsta, lista, simularLista, executarLista, simular, executar, inspecionar, procurar, descobrirVinculo, inspecionarTarefa, desfazer, desfazerAlteracoes };
-  console.log('%cRobô PTP v25 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
+  console.log('%cRobô PTP v24 carregado. Histórico: PTP.historico("DMN0001853") | Por workstream: PTP.workstreams() | PTP.simularGrupo("PTP","ATR","INFRA") / PTP.executarGrupo(...) | Com a demanda aberta: PTP.simularEsta() / PTP.executarEsta() | PTP.lista() -> cola as demandas e simula | PTP.executar() -> grava | PTP.desfazer()', 'color:#0a0;font-weight:bold');
 })();
