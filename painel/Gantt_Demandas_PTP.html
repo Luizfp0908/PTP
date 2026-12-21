@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gantt das demandas PTP</title>
+<style>
+  :root{
+    --enc:#1f62c4; --and:#14a38b; --nova:#bcd5f2; --proj:#f07a2a;
+    --txt:#1d2733; --ok:#2E9E5B; --okTx:#1B6E35; --late:#D6282F; --lateTx:#B3191F; --navy:#36557F; --none:#A9B1BC; --mut:#6b7684; --grid:#eceff3; --red:#d6282f; --bg:#fff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f5f6f8;font-family:"Inter","Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:var(--txt)}
+  .page{max-width:1500px;margin:0 auto;padding:24px 28px 40px;background:var(--bg);min-height:100vh}
+  h1{font-size:22px;margin:0 0 4px;font-weight:700;letter-spacing:-.2px}
+  .src{font-size:12px;color:var(--mut);margin:0 0 12px;line-height:1.45}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  .toggle{display:inline-flex;border:1px solid #cfd6df;border-radius:8px;overflow:hidden;flex-shrink:0}
+  .toggle button{border:0;background:#fff;padding:8px 16px;font:600 13px inherit;font-family:inherit;color:var(--mut);cursor:pointer}
+  .toggle button+button{border-left:1px solid #cfd6df}
+  .toggle button.on{background:var(--txt);color:#fff}
+  .legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;align-items:center;margin:6px 0 4px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:26px;height:8px;border-radius:2px;display:inline-block}
+  .hatch{background:repeating-linear-gradient(135deg,var(--proj) 0 2px,#fff 2px 5px);border:1px solid var(--proj)}
+  .hatch-ok{background:repeating-linear-gradient(135deg,#8ED3A8 0 2px,#fff 2px 5px);border:1px solid var(--ok)}
+  .hatch-late{background:repeating-linear-gradient(135deg,#F3A5A8 0 2px,#fff 2px 5px);border:1px solid var(--late)}
+  .hatch-none{background:repeating-linear-gradient(135deg,#C5CCD5 0 2px,#fff 2px 5px);border:1px solid var(--none)}
+  .dash{width:22px;border-top:2px dashed #333;display:inline-block}
+  .note{font-size:12px;color:var(--red);margin:4px 0 10px}
+  #chart{width:100%;overflow-x:auto}
+  svg text{font-family:inherit}
+  h2{font-size:15px;margin:26px 0 8px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;font-weight:600;color:var(--mut);border-bottom:1px solid #d9dee5;padding:6px 8px}
+  td{border-bottom:1px solid var(--grid);padding:6px 8px;white-space:nowrap}
+  td.r,th.r{text-align:right}
+  .venc{color:var(--red)}
+  .grey{color:#9aa3ad}
+  .tip{position:fixed;pointer-events:none;background:#1d2733;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;line-height:1.4;display:none;z-index:9;max-width:320px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div>
+      <h1 id="title">Gantt das demandas PTP – Etapas e previsão do projeto na mesma barra</h1>
+      <p class="src" id="src"></p>
+    </div>
+    <div class="toggle" role="tablist">
+      <button id="bDet" class="on" onclick="setView('det')">Visão detalhada (etapas)</button>
+      <button id="bMac" onclick="setView('mac')">Visão macro (demanda × projeto)</button>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="note" id="note"></div>
+  <div id="chart"></div>
+  <h2>Resumo</h2>
+  <table id="tbl"></table>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+/* ================== DADOS (TeamSpace2 · tsp2_demand · 17/12/2026 10:40) ==================
+   Para atualizar: troque HOJE/EXTRACAO e edite as demandas e tarefas abaixo.
+   deliberado: data da deliberação (só nas demandas com "Deliberado? = Verdadeiro").
+   status da tarefa: "Encerrado" | "Em atendimento" | "Pendente" | "Novo"            */
+const HOJE = "17/12/2026";
+const EXTRACAO = "17/12/2026 10:40";
+const AXIS_START = "01/11/2025", AXIS_END = "01/01/2028";
+
+const T = (etapa, prazo, status) => ({etapa, prazo, status});
+const DEMANDAS = [
+ {num:"DMN0005008", nome:"PTP - PMAD - Apontamento pilha de Cavaco", inicio:"01/02/2027", termino:"30/06/2027", status:"Entrada",
+  tarefas:[T("Entrada","31/01/2027","Em atendimento"),T("Arquitetura","19/03/2027","Novo"),T("Classificação","28/02/2027","Novo"),T("Comitê de arquitetura","24/03/2027","Novo"),T("Validação financeira","26/03/2027","Novo"),T("Governança de TI","09/04/2027","Novo"),T("Gov. Financeira","09/04/2027","Novo"),T("Conclusão","30/06/2027","Novo")]},
+ {num:"DMN0004282", deliberado:"02/04/2026", nome:"MES - Substituição SRP Papel e Celulose", inicio:"04/01/2027", termino:"31/07/2028", status:"Governança de TI",
+  tarefas:[T("Entrada","01/12/2025","Encerrado"),T("Arquitetura","17/12/2025","Encerrado"),T("Classificação","30/10/2026","Encerrado"),T("Comitê de arquitetura","31/10/2026","Encerrado"),T("Validação financeira","03/11/2026","Encerrado"),T("Governança de TI","04/11/2026","Encerrado"),T("Aprovação","11/11/2026","Pendente"),T("Gov. Financeira","25/11/2026","Novo"),T("Conclusão","28/11/2026","Novo")]},
+ {num:"DMN0001853", deliberado:"30/03/2026", nome:"PTP - Cockpit Operacional - Segunda Fase", inicio:"30/06/2026", termino:"17/12/2027", status:"Validação Financeira",
+  tarefas:[T("Entrada","27/03/2026","Encerrado"),T("Arquitetura","23/09/2026","Encerrado"),T("Classificação","09/11/2026","Encerrado"),T("Comitê de arquitetura","10/11/2026","Encerrado"),T("Validação financeira","08/01/2027","Pendente"),T("Governança de TI","15/01/2027","Novo"),T("Aprovação","22/01/2027","Novo"),T("Gov. Financeira","27/01/2027","Novo"),T("Conclusão","17/12/2027","Novo")]},
+ {num:"DMN0004274", deliberado:"05/08/2026", nome:"PTP - Atualização Checklist Digital - Android", inicio:"19/10/2026", termino:"15/01/2027", status:"Validação Financeira",
+  tarefas:[T("Entrada","28/08/2026","Encerrado"),T("Arquitetura","14/10/2026","Encerrado"),T("Classificação","12/11/2026","Encerrado"),T("Comitê de arquitetura","19/11/2026","Encerrado"),T("Validação financeira","01/01/2027","Em atendimento"),T("Governança de TI","29/11/2026","Novo"),T("Aprovação","06/12/2026","Novo"),T("Gov. Financeira","20/12/2026","Novo"),T("Conclusão","23/12/2026","Novo")]},
+ {num:"DMN0004881", deliberado:"08/09/2026", nome:"PTP - Novo Processo de Reclassificação de Produtos", inicio:"01/09/2026", termino:"30/06/2027", status:"Detalhamento de arquitetura",
+  tarefas:[T("Entrada","23/10/2026","Encerrado"),T("Arquitetura","06/11/2026","Em atendimento"),T("Classificação","06/12/2026","Novo"),T("Comitê de arquitetura","13/12/2026","Novo"),T("Validação financeira","16/12/2026","Novo"),T("Governança de TI","19/12/2026","Novo"),T("Aprovação","23/12/2026","Novo"),T("Gov. Financeira","30/12/2026","Novo"),T("Conclusão","02/01/2027","Novo")]},
+ {num:"DMN0004277", deliberado:"02/04/2026", nome:"PTP - Substituição MII - ESTUDO SCF/OEE", inicio:"04/05/2026", termino:"30/06/2027", status:"Classificação",
+  tarefas:[T("Entrada","22/08/2026","Encerrado"),T("Arquitetura","15/01/2027","Em atendimento"),T("Classificação","29/01/2027","Pendente"),T("Comitê de arquitetura","12/02/2027","Novo"),T("Validação financeira","26/02/2027","Novo"),T("Governança de TI","12/03/2027","Novo"),T("Aprovação","30/03/2027","Novo"),T("Gov. Financeira","26/03/2027","Novo"),T("Conclusão","30/06/2027","Novo")]},
+ {num:"DMN0005071", nome:"Automação linha de paletização - São Leopoldo", inicio:"20/09/2026", termino:"30/05/2027", status:"Entrada",
+  tarefas:[T("Entrada","24/11/2026","Em atendimento"),T("Detalhamento de arquitetura","02/12/2026","Novo"),T("Classificação","10/12/2026","Novo"),T("Comitê de arquitetura","16/12/2026","Novo"),T("Validação financeira","23/12/2026","Novo"),T("Governança de TI","08/01/2027","Novo"),T("Aprovação","20/01/2027","Novo"),T("Gov. Financeira","05/02/2027","Novo"),T("Conclusão","10/02/2027","Novo")]},
+ {num:"DMN0005113", nome:"LIMS - Rollout LABWARE Correia Pinto", inicio:"01/12/2026", termino:"31/08/2027", status:"Entrada",
+  tarefas:[T("Entrada","31/12/2026","Novo"),T("Arquitetura","14/01/2027","Novo"),T("Classificação","13/02/2027","Novo"),T("Comitê de arquitetura","20/02/2027","Novo"),T("Validação financeira","23/02/2027","Novo"),T("Governança de TI","02/03/2027","Novo"),T("Aprovação","09/03/2027","Novo"),T("Gov. Financeira","24/03/2027","Novo"),T("Conclusão","26/03/2027","Novo")]},
+ {num:"DMN0003740", deliberado:"02/04/2026", nome:"PTP - Fluxo Dados SAP - Testes Físicos dos Papéis", inicio:"02/04/2027", termino:"30/07/2027", status:"Detalhamento de arquitetura",
+  tarefas:[T("Entrada","27/11/2026","Encerrado"),T("Detalhamento de arquitetura","18/12/2026","Novo"),T("Classificação","04/01/2027","Novo"),T("Comitê de arquitetura","15/01/2027","Novo"),T("Validação financeira","22/01/2027","Novo"),T("Governança de TI","04/03/2027","Novo"),T("Aprovação","12/03/2027","Novo"),T("Gov. Financeira","26/03/2027","Novo"),T("Conclusão","30/03/2027","Novo")]},
+ {num:"DMN0003574", nome:"PTP - Impl. SRP Resinadora e Beloit - Correia Pinto", inicio:"26/05/2025", termino:"30/06/2027", status:"Entrada",
+  tarefas:[T("Entrada","20/01/2027","Em atendimento"),T("Arquitetura","03/02/2027","Novo"),T("Classificação","05/03/2027","Novo"),T("Comitê de arquitetura","12/03/2027","Novo"),T("Validação financeira","15/03/2027","Novo"),T("Governança de TI","22/03/2027","Novo"),T("Aprovação","29/03/2027","Novo"),T("Gov. Financeira","12/04/2027","Novo"),T("Conclusão","19/04/2027","Novo")]},
+ {num:"DMN0005426", nome:"Descomiss. Back-end Legado Quality Card", inicio:"21/12/2026", termino:"30/03/2027", status:"Entrada", tarefas:[]},
+ {num:"DMN0005401", nome:"PTP - Relatório FSC - KE PO e KR", inicio:"16/11/2026", termino:"30/07/2027", status:"Entrada", tarefas:[]},
+];
+/* ========================================================================================= */
+
+const SHORT = {"Entrada":"Entrada","Arquitetura":"Arquitetura","Detalhamento de arquitetura":"Det. Arquitetura","Classificação":"Classificação",
+  "Comitê de arquitetura":"Com. Arq.","Validação financeira":"Valid. Financeira","Governança de TI":"Gov. TI","Aprovação":"Aprovação",
+  "Gov. Financeira":"Gov. Financ.","Conclusão":"Conclusão"};
+const P = s => {const [d,m,y]=s.split("/").map(Number);return new Date(y,m-1,d).getTime()};
+const DAY = 864e5, MES = 30.44;
+const today = P(HOJE), A0 = P(AXIS_START), A1 = P(AXIS_END);
+const f2 = t => {const d=new Date(t);return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+String(d.getFullYear()).slice(2)};
+const meses = (a,b) => ((b-a)/DAY/MES).toFixed(1).replace(".",",");
+const MN = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const stCls = s => s==="Encerrado"?"enc":(s==="Novo"?"nova":"and");
+const COL = {enc:"#1f62c4",and:"#14a38b",nova:"#bcd5f2"};
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* derive per-demand facts */
+DEMANDAS.forEach(d=>{
+  d.ini = P(d.inicio); d.ter = P(d.termino);
+  if(!d.tarefas.length) return;
+  d.tarefas.forEach(t=>{t.t=P(t.prazo); t.venc = t.t<today && t.status!=="Encerrado"});
+  d.t0 = d.tarefas[0].t;
+  const c = d.tarefas.find(t=>/^Conclus/.test(t.etapa)) || d.tarefas[d.tarefas.length-1];
+  d.tc = c.t; d.concl = c;
+  d.atual = d.tarefas.find(t=>t.status!=="Encerrado") || null;
+  // trecho encerrado contínuo (do início até o prazo da última etapa encerrada em sequência)
+  let lastClosed=null; for(const t of d.tarefas){ if(t.status==="Encerrado") lastClosed=t; else break; }
+  d.closedEnd = lastClosed ? Math.min(Math.max(lastClosed.t,d.t0), d.tc) : d.t0;
+});
+
+let VIEW = "det";
+const tip = document.getElementById("tip");
+function showTip(e,html){tip.innerHTML=html;tip.style.display="block";moveTip(e)}
+function moveTip(e){tip.style.left=Math.min(e.clientX+14,innerWidth-330)+"px";tip.style.top=(e.clientY+14)+"px"}
+function hideTip(){tip.style.display="none"}
+
+function setView(v){
+  VIEW=v;
+  document.getElementById("bDet").classList.toggle("on",v==="det");
+  document.getElementById("bMac").classList.toggle("on",v==="mac");
+  render();
+}
+
+function header(){
+  document.getElementById("src").innerHTML = VIEW==="det"
+   ? `Fonte: TeamSpace2 (tsp2_demand), extraído em ${EXTRACAO}. Cada trecho da barra é uma etapa: vai do prazo da etapa anterior até o seu prazo (◆ = demanda deliberada). Laranja = projeto, da Conclusão das tarefas até o Término Previsto.`
+   : `Fonte: TeamSpace2 (tsp2_demand), extraído em ${EXTRACAO}. Barra hachurada = demanda (da Entrada até a Conclusão das tarefas), com a etapa atual escrita: verde se a etapa está no prazo, vermelha se o prazo venceu. Azul-marinho = projeto, com a duração em meses. Passe o mouse para ver datas e status.`;
+  const L = VIEW==="det"
+   ? `<span><i class="sw" style="background:var(--enc)"></i>Etapa encerrada</span><span><i class="sw" style="background:var(--and)"></i>Em atendimento / pendente</span><span><i class="sw" style="background:var(--nova)"></i>Etapa nova</span><span><i class="sw" style="background:var(--proj)"></i>Projeto</span><span><i class="sw hatch"></i>Sem tarefas (Início → Término previsto)</span><span>◆ Demanda deliberada</span><span><i class="sw" style="background:#fff;border:2px solid #0f7a68;height:10px"></i>Etapa atual</span><span><i class="dash"></i>Hoje (${f2(today)})</span>`
+   : `<span><i class="sw hatch-ok"></i>Demanda, etapa atual no prazo</span><span><i class="sw hatch-late"></i>Demanda, etapa atual vencida</span><span><i class="sw" style="background:var(--navy)"></i>Projeto (meses)</span><span><i class="sw hatch-none"></i>Sem tarefas</span><span>◆ Deliberada</span><span><i class="dash"></i>Hoje (${f2(today)})</span>`;
+  document.getElementById("legend").innerHTML = L;
+  document.getElementById("note").innerHTML = VIEW==="det"
+   ? `Nome da etapa em vermelho = prazo vencido com etapa aberta. &nbsp;* = prazo anterior ao da etapa anterior. &nbsp;◀/▶ = barra continua fora da escala.`
+   : ``;
+}
+
+function render(){
+  header();
+  const box = document.getElementById("chart");
+  const W = Math.max(box.clientWidth, 1150);
+  const LEFT = 250, RIGHT = 250;
+  const CW = W - LEFT - RIGHT;
+  const X = t => LEFT + (Math.min(Math.max(t,A0),A1)-A0)/(A1-A0)*CW;
+  const RH = VIEW==="det" ? 120 : 55;
+  const BAR = VIEW==="det" ? 13 : 23;
+  const TOPAX = 26, n = DEMANDAS.length, H = TOPAX + n*RH + 28;
+  let s = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+  <defs><pattern id="hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+   <rect width="6" height="6" fill="#fff"/><rect width="2.4" height="6" fill="#f07a2a" opacity=".75"/></pattern>
+   <pattern id="hpG" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#8ED3A8"/></pattern>
+   <pattern id="hpR" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#F3A5A8"/></pattern>
+   <pattern id="hpN" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#C5CCD5"/></pattern>
+   <clipPath id="cp"><rect x="${LEFT}" y="0" width="${CW}" height="${H}"/></clipPath></defs>`;
+
+  // zebra + grid + month axis
+  DEMANDAS.forEach((d,i)=>{ if(i%2 && VIEW==="det") s+=`<rect x="0" y="${TOPAX+i*RH}" width="${W}" height="${RH}" fill="#fafbfc"/>`;
+    s+=`<line x1="0" x2="${W}" y1="${TOPAX+(i+1)*RH}" y2="${TOPAX+(i+1)*RH}" stroke="#eef1f4"/>`;});
+  for(let dt=new Date(A0); dt.getTime()<=A1; dt.setMonth(dt.getMonth()+1)){
+    const x=X(dt.getTime()), lab = dt.getMonth()%2===(new Date(A0).getMonth()%2);
+    if(VIEW==="det"||lab) s+=`<line x1="${x}" x2="${x}" y1="${TOPAX}" y2="${H-28}" stroke="${lab?(VIEW==="det"?'#e3e7ec':'#eef1f4'):'#f1f3f6'}"/>`;
+    if(lab){ const t=`${MN[dt.getMonth()]}/${String(dt.getFullYear()).slice(2)}`;
+      s+=`<text x="${x}" y="${TOPAX-10}" font-size="11" fill="#6b7684" text-anchor="middle">${t}</text>${VIEW==="det"?`<text x="${x}" y="${H-10}" font-size="11" fill="#6b7684" text-anchor="middle">${t}</text>`:''}`;}
+  }
+
+  DEMANDAS.forEach((d,i)=>{
+    const y0 = TOPAX+i*RH, yb = VIEW==="det" ? y0+RH-38 : y0+(RH-BAR)/2, ym = yb+BAR/2;
+    s+=`<text x="16" y="${ym-2}" font-size="13" font-weight="700" fill="#1d2733">${d.num}</text>
+        <text x="16" y="${ym+13}" font-size="10.5" fill="#6b7684">${esc(d.nome.length>40?d.nome.slice(0,39)+'…':d.nome)}</text>`;
+    s += d.tarefas.length ? (VIEW==="det" ? rowDet(d,yb,BAR,X) : rowMac(d,yb,BAR,X)) : rowNone(d,yb,BAR,X);
+  });
+
+  const xt=X(today);
+  s+=`<line x1="${xt}" x2="${xt}" y1="${TOPAX-2}" y2="${H-26}" stroke="#333" stroke-width="1.2" stroke-dasharray="4 3"/></svg>`;
+  box.innerHTML = s;
+  box.querySelectorAll("[data-tip]").forEach(el=>{
+    el.addEventListener("mousemove",e=>showTip(e,el.getAttribute("data-tip")));
+    el.addEventListener("mouseleave",hideTip);
+  });
+  table();
+}
+
+function tipAttr(html){return `data-tip="${esc(html)}" style="cursor:default"`}
+function projBar(d,yb,BAR,X,inside){
+  let s="";
+  const a=d.tc, b=d.ter;
+  if(b<a){
+    s+=`<text x="${X(a)+8}" y="${yb+BAR/2+4}" font-size="11" fill="#d6282f">▲ Término previsto do projeto (${f2(b)}) é anterior à conclusão (${f2(a)})</text>`;
+    return s;
+  }
+  const x1=X(a), x2=X(b), over=b>A1, w=Math.max(x2-x1,1.5);
+  const tx=`Projeto ${meses(a,b)} meses`;
+  s+=`<rect x="${x1}" y="${yb}" width="${w}" height="${BAR}" rx="2" fill="#f07a2a" ${tipAttr(`<b>${d.num} · Projeto</b><br>${f2(a)} → ${f2(b)}<br>${meses(a,b)} meses`)}/>`;
+  if(over){
+    s+=`<text x="${x2-6}" y="${yb+BAR/2+4}" font-size="11" font-weight="600" fill="#fff" text-anchor="end">${tx} · ${f2(a)} → ${f2(b)} ▶</text>`;
+  } else if(inside && w>110){
+    s+=`<text x="${x1+w/2}" y="${yb+BAR/2+4}" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">${tx}</text>
+        <text x="${x2+8}" y="${yb+BAR/2+4}" font-size="11" fill="#1d2733">${f2(a)} → ${f2(b)}</text>`;
+  } else {
+    s+=`<text x="${x2+8}" y="${yb+BAR/2+4}" font-size="11" fill="#1d2733">${tx} · ${f2(a)} → ${f2(b)}</text>`;
+  }
+  return s;
+}
+
+function rowDet(d,yb,BAR,X){
+  let s="", cur=d.t0, curPos=null;
+  const labels=[];
+  d.tarefas.forEach((t,k)=>{
+    const cls=stCls(t.status), tp=`<b>${t.etapa}</b><br>Prazo: ${f2(t.t)}<br>Status: ${t.status}${t.venc?' <span style="color:#ff8a8f">(vencida)</span>':''}`;
+    if(k===0){ labels.push({x:X(t.t),t,star:false}); if(t===d.atual) curPos={a:X(t.t)-4,b:X(t.t)+4}; return; }
+    if(t.t>=cur){
+      const x1=X(cur), x2=X(t.t);
+      s+=`<rect x="${x1}" y="${yb}" width="${Math.max(x2-x1,1.5)}" height="${BAR}" fill="${COL[cls]}" stroke="#fff" stroke-width="1" ${tipAttr(tp)}/>`;
+      labels.push({x:x2,t,star:false}); cur=t.t;
+      if(t===d.atual) curPos={a:x1,b:x2};
+    } else {
+      const x=X(t.t);
+      s+=`<rect x="${x-1.5}" y="${yb-3}" width="3" height="${BAR+6}" fill="${COL[cls]}" stroke="#d6282f" stroke-width=".8" ${tipAttr(tp+'<br>* prazo anterior ao da etapa anterior')}/>`;
+      labels.push({x,t,star:true});
+      if(t===d.atual) curPos={a:x-2,b:x+2};
+    }
+  });
+  // etapa atual: contorno no trecho + texto embaixo da barra
+  if(d.atual && curPos){
+    const at=d.atual, red=at.venc, c=red?'#d6282f':'#0f7a68';
+    s+=`<rect x="${curPos.a-1}" y="${yb-2}" width="${Math.max(curPos.b-curPos.a,2)+2}" height="${BAR+4}" rx="2" fill="none" stroke="${c}" stroke-width="1.8" pointer-events="none"/>`;
+    const mx=(curPos.a+curPos.b)/2;
+    s+=`<path d="M${mx} ${yb+BAR+3}l-4 6h8z" fill="${c}"/>`;
+    s+=`<text x="${mx-6}" y="${yb+BAR+21}" font-size="11" fill="${c}"><tspan font-weight="400">Etapa atual: </tspan><tspan font-weight="700">${esc(at.etapa)}</tspan><tspan font-weight="400"> (${at.status.toLowerCase()}${red?' · vencida':''})</tspan></text>`;
+  }
+  // marco ◆ (só demandas deliberadas), no início da demanda
+  s+=diamond(d,X(d.tarefas[0].t),yb+BAR/2,7);
+  // rótulos: ordena pela posição e afasta os que ficariam encavalados (com linha-guia até o ponto real)
+  const GAP=14, lift=16;
+  labels.sort((a,b)=>a.x-b.x);
+  let last=-1e9;
+  labels.forEach(l=>{ l.lx=Math.max(l.x,last+GAP); last=l.lx; });
+  labels.forEach(l=>{
+    const nm=(SHORT[l.t.etapa]||l.t.etapa)+(l.star?' *':'');
+    const red=l.t.venc||l.star, col=red?'#d6282f':'#3a4552';
+    s+=`<path d="M${l.x} ${yb-1}L${l.x} ${yb-5}L${l.lx} ${yb-lift+2}" fill="none" stroke="${red?'#e8a1a4':'#c3cad3'}" stroke-width=".8"/>`;
+    s+=`<text transform="translate(${l.lx+2},${yb-lift}) rotate(-60)" font-size="10" fill="${col}" ${red?'font-weight="600"':''}>${esc(nm)}</text>`;
+  });
+  s+=projBar(d,yb,BAR,X,true);
+  return s;
+}
+
+function diamond(d,x,cy,r){
+  if(!d.deliberado) return "";
+  return `<path d="M${x} ${cy-r}L${x+r} ${cy}L${x} ${cy+r}L${x-r} ${cy}Z" fill="#1d2733" stroke="#fff" stroke-width="1.4" ${tipAttr(`<b>${d.num} · Demanda deliberada</b><br>Deliberada em ${d.deliberado}`)}/>`;
+}
+
+function rowMac(d,yb,BAR,X){
+  let s="";
+  const a=d.t0, c=Math.max(d.tc,d.t0), xa=X(a), xc=X(c), w=Math.max(xc-xa,3), cy=yb+BAR/2;
+  const at=d.atual, stTxt=at?at.etapa:"Concluída", venc=!!(at&&at.venc);
+  const pat=venc?"hpR":"hpG", line=venc?"#D6282F":"#2E9E5B", ink=venc?"#B3191F":"#1B6E35";
+  const tp=`<b>${d.num} · Demanda</b><br>Etapa atual: <b>${esc(stTxt)}</b>${at?` (${at.status.toLowerCase()})<br>Prazo da etapa: ${f2(at.t)}${venc?' <span style="color:#ff8a8f">· vencido</span>':' · no prazo'}`:''}<br>Entrada ${f2(a)} → Conclusão ${f2(c)}`;
+  // demanda: barra hachurada, verde no prazo, vermelha vencida
+  s+=`<rect x="${xa}" y="${yb}" width="${w}" height="${BAR}" rx="4" fill="url(#${pat})" stroke="${line}" stroke-width="1.4" ${tipAttr(tp)}/>`;
+  if(a<A0) s+=`<text x="${xa+4}" y="${cy+4}" font-size="11" fill="${ink}">◀</text>`;
+  const opts=[[stTxt,13],[stTxt,11.5]];
+  const fit=opts.find(([l,f])=>l.length*f*0.62+16<=w);
+  if(fit){
+    s+=`<text x="${xa+w/2}" y="${cy+4.5}" font-size="${fit[1]}" font-weight="700" fill="${ink}" stroke="#fff" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" text-anchor="middle" pointer-events="none">${esc(fit[0])}</text>`;
+  } else {
+    s+=`<text x="${xa-(d.deliberado?13:8)}" y="${cy+4.5}" font-size="13" font-weight="700" fill="${ink}" text-anchor="end">${esc(stTxt)}</text>`;
+  }
+  s+=diamond(d,xa,cy,6);
+  // projeto: barra azul-marinho com a duração em meses
+  const b=d.ter;
+  if(b<d.tc){
+    s+=`<text x="${xc+8}" y="${cy+4}" font-size="11" fill="#d6282f">▲ término antes da conclusão</text>`;
+  } else {
+    const x1=xc, x2=X(b), pw=Math.max(x2-x1,2.5), lab=`${meses(d.tc,b)} meses${b>A1?' ▶':''}`;
+    s+=`<rect x="${x1}" y="${yb}" width="${pw}" height="${BAR}" rx="${pw>8?4:1}" fill="#36557F" ${tipAttr(`<b>${d.num} · Projeto</b><br>${f2(d.tc)} → ${f2(b)}<br>${meses(d.tc,b)} meses`)}/>`;
+    if(pw>=lab.length*6.8+18) s+=`<text x="${x1+pw/2}" y="${cy+4.5}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" pointer-events="none">${lab}</text>`;
+    else s+=`<text x="${x2+10}" y="${cy+4.5}" font-size="12" fill="#8a96a3">${lab}</text>`;
+  }
+  return s;
+}
+
+function rowNone(d,yb,BAR,X){
+  let s="";
+  const a=d.ini, b=d.ter, x1=X(a), x2=X(b), clipL=a<A0;
+  const mac=VIEW==="mac";
+  s+=`<rect x="${x1}" y="${yb}" width="${Math.max(x2-x1,2)}" height="${BAR}" ${mac?'rx="2"':''} fill="url(#${mac?'hpN':'hp'})" stroke="${mac?'#A9B1BC':'#f07a2a'}" stroke-width="${mac?1.4:1}" ${tipAttr(`<b>${d.num} · Sem tarefas cadastradas</b><br>Status: ${d.status}<br>Início prev. ${f2(a)} → Término ${f2(b)}<br>${meses(a,b)} meses`)}/>`;
+  if(clipL) s+=`<text x="${x1+3}" y="${yb+BAR/2+4}" font-size="11" fill="#c2561a">◀</text>`;
+  s+= VIEW==="mac"
+    ? `<text x="${x2+10}" y="${yb+BAR/2+4.5}" font-size="12" fill="#8a96a3">sem tarefas · ${meses(a,b)} meses</text>`
+    : `<text x="${x2+8}" y="${yb+BAR/2+4}" font-size="11" fill="#1d2733">Sem tarefas · ${meses(a,b)} meses · até ${f2(b)}</text>`;
+  return s;
+}
+
+function table(){
+  let h=`<tr><th>Demanda</th><th>Etapa atual</th><th>Início tarefas</th><th>Conclusão tarefas</th><th>Término previsto</th><th class="r">Duração projeto</th><th class="r">Total (tarefas + projeto)</th></tr>`;
+  DEMANDAS.forEach(d=>{
+    if(!d.tarefas.length){
+      h+=`<tr><td><b>${d.num}</b></td><td class="grey">Sem tarefas cadastradas</td><td class="grey">${f2(d.ini)} (início prev.)</td><td class="grey">—</td><td>${f2(d.ter)}</td><td class="r">${meses(d.ini,d.ter)} meses</td><td class="r grey">—</td></tr>`;
+      return;
+    }
+    const at=d.atual, cv=d.concl.venc, neg=d.ter<d.tc;
+    h+=`<tr><td><b>${d.num}</b></td>
+      <td>${at?`${at.etapa} (${at.status.toLowerCase()})${at.venc?' <span class="venc">· prazo vencido</span>':''}`:'Concluída'}</td>
+      <td>${f2(d.t0)}</td>
+      <td class="${cv?'venc':''}">${f2(d.tc)}${cv?' (vencida)':''}</td>
+      <td>${f2(d.ter)}</td>
+      <td class="r ${neg?'venc':''}">${neg?'▲ negativa':meses(d.tc,d.ter)+' meses'}</td>
+      <td class="r">${meses(d.t0,d.ter)} meses</td></tr>`;
+  });
+  document.getElementById("tbl").innerHTML=h;
+}
+
+addEventListener("resize",()=>render());
+render();
+</script>
+</body>
+</html>
