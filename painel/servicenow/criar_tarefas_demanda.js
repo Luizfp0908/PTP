@@ -13,10 +13,10 @@
  * 3. Troque para SIMULAR = false e rode de novo para criar as tarefas.
  */
 var DEMANDAS = [
-    'DMN000XXXX', // Substituição Parque de Impressoras Matriciais
-    'DMN000XXXX', // CTK – Modernização da Infraestrutura
-    'DMN000XXXX', // Gestão armazém de tintas Lages
-    'DMN000XXXX'  // Atendimentos e Ocorrências pelo Service Now
+    'DMN0005475', // CTK – Modernização da Infraestrutura (BP Leonardo Timotio)
+    'DMN0005468', // Gestão armazém de tintas Lages (BP Wagner Chaves)
+    'DMN0005469', // Atendimentos e Ocorrências pelo Service Now (BP Leonardo Timotio)
+    'DMN000XXXX'  // Substituição Parque de Impressoras Matriciais: troque pelo número (linha sem número é pulada)
 ];
 var SIMULAR = true;
 var MODELO = 'T2DMNTSK0001912'; // uma tarefa "01_Entrada" que já existe (da DMN0004282)
@@ -72,6 +72,7 @@ if (!m.next()) {
     } else {
         // ---------- 2. criar as etapas em cada demanda ----------
         for (var d = 0; d < DEMANDAS.length; d++) {
+            if (DEMANDAS[d].indexOf('X') > -1) { gs.info(DEMANDAS[d] + ': número não preenchido, pulei.'); continue; }
             var dm = new GlideRecord('tsp2_demand');
             if (!dm.get('number', DEMANDAS[d])) { gs.info(DEMANDAS[d] + ': demanda não encontrada, pulei.'); continue; }
 
