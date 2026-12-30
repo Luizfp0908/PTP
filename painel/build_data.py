@@ -66,8 +66,11 @@ proj_rows = read_csv(proj_path)
 status_rows = read_csv(status_path)
 DEM = {r['number']: r for r in dem_rows}
 
-# data de referência: o registro mais recente nas exportações
-HOJE = max(d for d in (date(r['opened_at']) for r in dem_rows) if d)
+# "hoje" é a data em que o painel é gerado (PAINEL_HOJE=aaaa-mm-dd fixa outra);
+# DADOS_ATE é o registro mais recente nas exportações
+import os
+DADOS_ATE = max(d for d in (date(r['opened_at']) for r in dem_rows) if d)
+HOJE = os.environ.get('PAINEL_HOJE') or dt.date.today().isoformat()
 
 WS_CODE = {'PTP - Plan to Produce': 'PTP', 'ATR - Acquire to Retire': 'ATR', 'Projetos de Infraestrutura': 'INF',
            'OTC - Order to cash': 'OTC', 'STP - Source to Pay': 'STP', 'Digital LAB': 'DLAB'}
@@ -231,7 +234,7 @@ if tasks_path:
                 [k.get('etapa', '').strip(), date(k['prazo']), k.get('status', '').strip()])
 
 META = {
-    'hoje': HOJE,
+    'hoje': HOJE, 'dados_ate': DADOS_ATE,
     'csv': {'demandas': len(dem_rows), 'projetos': len(proj_rows), 'status': len(status_rows)},
     'abertas': abertas, 'link': {'pep': link['PEP'], 'titulo': link['título'], 'sem': link[None]},
     'etapas_n': len(TASKS), 'etapas_ext': None,

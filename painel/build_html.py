@@ -18,7 +18,9 @@ h = open(old_html, encoding='utf-8').read()
 D = json.load(open(base_json, encoding='utf-8'))
 M = D['META']
 hoje = M['hoje']
-hoje_br = f'{hoje[8:10]}/{hoje[5:7]}/{hoje[0:4]}'
+br_ = lambda x: f'{x[8:10]}/{x[5:7]}/{x[0:4]}'
+hoje_br = br_(hoje)
+dados_br = br_(M.get('dados_ate') or hoje)
 
 
 def rep(old, new, count=1):
@@ -240,11 +242,11 @@ rep('fill="#3E5045">baseline</text>', 'fill="#3E5045">fim planejado</text>')
 rep('<span class="l">Projetos no prazo e no orçamento</span>', '<span class="l">Projetos no prazo e no avanço planejado</span>')
 # ---------- textos de fonte e data ----------
 rep("<span>ServiceNow (TeamSpace2) · exportações de 04/12/2026</span>",
-    f"<span>ServiceNow (TeamSpace2) · CSVs até {hoje_br}</span>")
+    f"<span>ServiceNow (TeamSpace2) · dados até {dados_br} · gerado em {hoje_br}</span>")
 rep("<footer><div class=\"wrap\"><span>Fonte: ServiceNow (TeamSpace2), exportações de 04/12/2026, e a planilha Demandas_x_Projetos.xlsx.</span>",
-    f"<footer><div class=\"wrap\"><span>Fonte: somente os CSVs do ServiceNow (TeamSpace2) de demandas e projetos, com registros até {hoje_br}.</span>")
+    f"<footer><div class=\"wrap\"><span>Fonte: somente os CSVs do ServiceNow (TeamSpace2) de demandas e projetos, com registros até {dados_br}; painel gerado em {hoje_br}.</span>")
 rex(r"\$\('prem'\)\.innerHTML=`.*?`;\n\}", r"""$('prem').innerHTML=`
-  <div class="card"><h3>Fontes e recorte</h3><p>Somente os CSVs do ServiceNow (TeamSpace2): ${nf(META.csv.demandas)} demandas e ${nf(META.csv.projetos)} projetos de todos os portfólios, com registros até ${fdt(HOJE)}. O CSV de status report veio vazio. O painel usa os portfólios Industrial Papéis, Florestal, Papelão Ondulado, Industrial Celulose e Embalagem Sacos, com término de 2026 a 2028: ${PJ.length} projetos e ${DM.length} itens de roadmap, em ${ORDER.length} frentes.</p><ul><li>Hoje = data do registro mais recente nos CSVs (${fdt(HOJE)}).</li><li>Deliberação: campo "priorizada" da demanda e a data da priorização.</li><li>Projeto e demanda ligados pelo PEP (${META.link.pep}) ou pelo título (${META.link.titulo}); ${META.link.sem} sem demanda achada.</li></ul></div>
+  <div class="card"><h3>Fontes e recorte</h3><p>Somente os CSVs do ServiceNow (TeamSpace2): ${nf(META.csv.demandas)} demandas e ${nf(META.csv.projetos)} projetos de todos os portfólios, com registros até ${fdt(META.dados_ate)}. O CSV de status report veio vazio. O painel usa os portfólios Industrial Papéis, Florestal, Papelão Ondulado, Industrial Celulose e Embalagem Sacos, com término de 2026 a 2028: ${PJ.length} projetos e ${DM.length} itens de roadmap, em ${ORDER.length} frentes.</p><ul><li>Hoje = data em que o painel foi gerado (${fdt(HOJE)}); os dados vão até ${fdt(META.dados_ate)}.</li><li>Deliberação: campo "priorizada" da demanda e a data da priorização.</li><li>Projeto e demanda ligados pelo PEP (${META.link.pep}) ou pelo título (${META.link.titulo}); ${META.link.sem} sem demanda achada.</li></ul></div>
   <div class="card"><h3>Prazo</h3><p>Os CSVs não trazem baseline. Projeto atrasado é o ativo com o fim planejado já vencido ou com SPI vermelho; concluído com atraso é o que fechou com SPI vermelho.</p><ul><li>"Fim vencido há" conta os dias entre o fim planejado e hoje, só nos ativos.</li><li>Avanço: % concluído contra % planejado do próprio projeto.</li></ul></div>
   <div class="card"><h3>Custo</h3><p>Custo planejado = CAPEX + OPEX do projeto. Realizado = custo de trabalho (work cost). "Acima do planejado" compara os dois nos ${META.com_real} projetos que já têm realizado lançado.</p><ul><li>Estudos entram nos indicadores (${PJ.filter(p=>p.grupo==='Estudo').length} no recorte). Só os cancelados ficam fora.</li><li>CPI igual a zero é tratado como não preenchido. O SPI chega só como cor.</li></ul></div>
   <div class="card"><h3>Régua de risco</h3><table class="wt"><tr><td>Ativo atrasado</td><td>3</td></tr><tr><td>Fim vencido há até 59 dias / 60 a 179 / 180 ou mais</td><td>1 / 2 / 3</td></tr><tr><td>Paralisado</td><td>3</td></tr><tr><td>SPI vermelho</td><td>2</td></tr><tr><td>CPI abaixo de 0,9</td><td>1</td></tr><tr><td>Realizado acima do planejado</td><td>2</td></tr><tr><td>Avanço 10 p.p. ou mais abaixo do planejado</td><td>2</td></tr></table><p class="note" style="margin-top:8px">Risco alto, no semáforo: 6 pontos ou mais.</p></div>
