@@ -16,7 +16,7 @@ var DEMANDAS = [
     'DMN0005475', // CTK – Modernização da Infraestrutura (BP Leonardo Timotio)
     'DMN0005468', // Gestão armazém de tintas Lages (BP Wagner Chaves)
     'DMN0005469', // Atendimentos e Ocorrências pelo Service Now (BP Leonardo Timotio)
-    'DMN000XXXX'  // Substituição Parque de Impressoras Matriciais: troque pelo número (linha sem número é pulada)
+    'DMN0005470'  // Substituição Parque de Impressoras Matriciais
 ];
 var SIMULAR = true;
 var MODELO = 'T2DMNTSK0001912'; // uma tarefa "01_Entrada" que já existe (da DMN0004282)
